@@ -1,5 +1,6 @@
 package com.agrimax.ai.service.whisper;
 
+import com.agrimax.ai.config.AiHttpClientFactory;
 import com.agrimax.ai.exception.WhisperException;
 import com.agrimax.ai.dto.request.AudioInput;
 import com.agrimax.ai.dto.response.TranscriptionResult;
@@ -13,6 +14,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
+
+import java.time.Duration;
+import java.util.Map;
 
 /**
  * OpenAI Whisper provider — fallback if Groq fails.
@@ -39,10 +43,11 @@ public class OpenAIWhisperProvider implements WhisperProvider {
         this.model = model;
         this.enabled = enabled && apiKey != null && !apiKey.isBlank();
         this.objectMapper = objectMapper;
-        this.restClient = RestClient.builder()
-                .baseUrl(baseUrl)
-                .defaultHeader("Authorization", "Bearer " + (apiKey != null ? apiKey : ""))
-                .build();
+        this.restClient = AiHttpClientFactory.buildRestClient(
+                baseUrl,
+                Map.of("Authorization", "Bearer " + (apiKey != null ? apiKey : "")),
+                Duration.ofSeconds(5),
+                Duration.ofSeconds(30));
     }
 
     @Override

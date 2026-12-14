@@ -4,10 +4,11 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 @Getter
 public class VoiceSession {
@@ -29,7 +30,8 @@ public class VoiceSession {
     private final Map<String, Object> pendingSlots = new ConcurrentHashMap<>();
     @Setter private volatile boolean awaitingConfirmation = false;
 
-    private final CopyOnWriteArrayList<byte[]> audioChunks = new CopyOnWriteArrayList<>();
+    private final List<byte[]> audioChunks = new ArrayList<>();
+    private long totalAudioBytes = 0L;
     private final Object sendLock = new Object();
 
     public VoiceSession(String socketId, String sessionId, UUID userId, String languageHint, String token) {
@@ -40,26 +42,24 @@ public class VoiceSession {
         this.token = token;
     }
 
-    public void addAudioChunk(byte[] chunk) {
+    public synchronized void addAudioChunk(byte[] chunk) {
         this.audioChunks.add(chunk);
+        this.totalAudioBytes += chunk.length;
         this.lastAudioChunkAt = System.currentTimeMillis();
     }
 
-    public byte[] drainAudio() {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
+    public synchronized byte[] drainAudio() {
+        ByteArrayOutputStream out = new ByteArrayOutputStream((int) Math.min(totalAudioBytes, Integer.MAX_VALUE));
         for (byte[] chunk : audioChunks) {
             out.writeBytes(chunk);
         }
         audioChunks.clear();
+        totalAudioBytes = 0L;
         return out.toByteArray();
     }
 
-    public long currentAudioSize() {
-        long total = 0;
-        for (byte[] chunk : audioChunks) {
-            total += chunk.length;
-        }
-        return total;
+    public synchronized long currentAudioSize() {
+        return totalAudioBytes;
     }
 
     public void clearPendingDialog() {

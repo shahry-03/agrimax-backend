@@ -1,11 +1,11 @@
 package com.agrimax.marketplace.controller;
 
 import com.agrimax.common.dto.ApiResponse;
+import com.agrimax.common.dto.PaginationSupport;
 import com.agrimax.marketplace.entity.Deal;
 import com.agrimax.marketplace.service.DealService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
@@ -20,16 +20,17 @@ public class DealController {
     private final DealService dealService;
 
     @GetMapping
-    @Transactional
-    public ResponseEntity<ApiResponse<List<Deal>>> getMyDeals(Principal principal) {
+    public ResponseEntity<ApiResponse<List<Deal>>> getMyDeals(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size,
+            Principal principal) {
         UUID userId = UUID.fromString(principal.getName());
-        return ResponseEntity.ok(ApiResponse.success(
-                dealService.getDealsForUser(userId),
-                "Deals loaded", "سودے لوڈ ہوگئے"));
+        return PaginationSupport.ok(
+                dealService.getDealsForUser(userId, PaginationSupport.bounded(page, size)),
+                "Deals loaded", "سودے لوڈ ہوگئے");
     }
 
     @GetMapping("/{id}")
-    @Transactional
     public ResponseEntity<ApiResponse<Deal>> getDeal(
             @PathVariable UUID id, Principal principal) {
         UUID userId = UUID.fromString(principal.getName());
@@ -40,7 +41,6 @@ public class DealController {
 
     // 🆕 — Complete deal → escrow released to seller
     @PostMapping("/{id}/complete")
-    @Transactional
     public ResponseEntity<ApiResponse<Deal>> completeDeal(
             @PathVariable UUID id, Principal principal) {
         UUID userId = UUID.fromString(principal.getName());
@@ -52,7 +52,6 @@ public class DealController {
 
     // 🆕 — Cancel deal → escrow refunded to buyer
     @PostMapping("/{id}/cancel")
-    @Transactional
     public ResponseEntity<ApiResponse<Deal>> cancelDeal(
             @PathVariable UUID id, Principal principal) {
         UUID userId = UUID.fromString(principal.getName());

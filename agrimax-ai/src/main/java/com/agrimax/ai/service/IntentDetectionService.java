@@ -1,6 +1,7 @@
 package com.agrimax.ai.service;
 
 import com.agrimax.ai.cache.GeminiResponseCache;
+import com.agrimax.ai.config.AiHttpClientFactory;
 import com.agrimax.ai.llm.GroqLlmProvider;
 import com.agrimax.ai.rag.dto.RagContext;
 import com.agrimax.ai.rag.entity.ConversationTurn;
@@ -17,6 +18,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
+import java.time.Duration;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -215,10 +217,11 @@ public class IntentDetectionService {
         this.languageDetector = languageDetector;
         this.groqLlmProvider = groqLlmProvider;
         this.ragPipelineService = ragPipelineService;
-        this.restClient = RestClient.builder()
-                .baseUrl(baseUrl)
-                .defaultHeader("x-goog-api-key", apiKey)
-                .build();
+        this.restClient = AiHttpClientFactory.buildRestClient(
+                baseUrl,
+                Map.of("x-goog-api-key", apiKey != null ? apiKey : ""),
+                Duration.ofSeconds(5),
+                Duration.ofSeconds(20));
     }
 
     // ══════════════════════════════════════════════════════════

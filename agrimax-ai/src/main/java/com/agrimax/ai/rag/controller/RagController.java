@@ -5,7 +5,9 @@ import com.agrimax.ai.rag.entity.ConversationTurn;
 import com.agrimax.ai.rag.entity.KnowledgeDocument;
 import com.agrimax.ai.rag.service.RagPipelineService;
 import com.agrimax.common.dto.ApiResponse;
+import com.agrimax.common.exception.BadRequestException;
 import com.agrimax.common.exception.UnauthorizedException;
+import com.agrimax.common.ratelimit.RateLimit;
 import com.agrimax.identity.entity.User;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -86,9 +88,15 @@ public class RagController {
     }
 
     @PostMapping("/documents")
+    @RateLimit(name = "rag-ingest", capacity = 10, refillTokens = 10,
+               refillPeriod = 1, refillUnit = RateLimit.RefillUnit.MINUTES)
     public ResponseEntity<ApiResponse<Map<String, Object>>> ingestDocument(
             @Valid @RequestBody IngestRequest request,
             @AuthenticationPrincipal User user) {
+
+        if (request.content().length() > 50_000) {
+            throw new BadRequestException("Document content must not exceed 50,000 characters");
+        }
 
         boolean isAdmin = isAdmin(user);
         String requestedScope = request.scope() != null
@@ -153,6 +161,8 @@ public class RagController {
     }
 
     @PostMapping("/search")
+    @RateLimit(name = "rag-search", capacity = 30, refillTokens = 30,
+               refillPeriod = 1, refillUnit = RateLimit.RefillUnit.MINUTES)
     public ResponseEntity<ApiResponse<Map<String, Object>>> search(
             @Valid @RequestBody SearchRequest request,
             @AuthenticationPrincipal User user) {

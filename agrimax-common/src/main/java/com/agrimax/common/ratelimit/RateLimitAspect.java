@@ -48,13 +48,11 @@ public class RateLimitAspect {
 
         HttpServletRequest request = attrs.getRequest();
 
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
+        // Caddy overwrites X-Real-IP with {remote_host}; fallback to Tomcat's forward-headers-aware remoteAddr
         String realIp = request.getHeader("X-Real-IP");
-        if (realIp != null && !realIp.isBlank()) return realIp;
-
+        if (realIp != null && !realIp.isBlank()) {
+            return realIp.trim();
+        }
         return request.getRemoteAddr();
     }
 }

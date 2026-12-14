@@ -1,5 +1,6 @@
 package com.agrimax.ai.tts.provider;
 
+import com.agrimax.ai.config.AiHttpClientFactory;
 import com.agrimax.ai.dto.request.TtsRequest;
 import com.agrimax.ai.dto.response.TtsResult;
 import com.agrimax.ai.exception.TtsException;
@@ -13,6 +14,7 @@ import org.springframework.web.client.RestClientResponseException;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 
 /**
  * Azure Cognitive Services TTS provider — PRIMARY.
@@ -64,11 +66,14 @@ public class AzureTtsProvider implements TtsProvider {
         String baseUrl = "https://" + (region != null ? region : "eastus")
                 + ".tts.speech.microsoft.com/cognitiveservices/v1";
 
-        this.restClient = RestClient.builder()
-                .baseUrl(baseUrl)
-                .defaultHeader("Ocp-Apim-Subscription-Key", apiKey != null ? apiKey : "")
-                .defaultHeader("User-Agent", "AgriMax-Voice/1.0")
-                .build();
+        this.restClient = AiHttpClientFactory.buildRestClient(
+                baseUrl,
+                Map.of(
+                        "Ocp-Apim-Subscription-Key", apiKey != null ? apiKey : "",
+                        "User-Agent", "AgriMax-Voice/1.0"
+                ),
+                Duration.ofSeconds(5),
+                Duration.ofSeconds(15));
 
         if (!enabled) {
             log.warn("⚠️  Azure TTS provider disabled (missing api-key or region)");
@@ -98,8 +103,8 @@ public class AzureTtsProvider implements TtsProvider {
 
     @Override
     public TtsResult synthesize(TtsRequest request) {
-        if (!enabled) {
-            throw new TtsException("Azure TTS is not configured");
+        if (!isAvailable()) {
+            throw new TtsException("Azure TTS is not configured or temporarily in cooldown");
         }
         if (request.text() == null || request.text().isBlank()) {
             throw new TtsException("Cannot synthesize empty text");

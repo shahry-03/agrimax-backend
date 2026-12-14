@@ -1,5 +1,6 @@
 package com.agrimax.ai.llm;
 
+import com.agrimax.ai.config.AiHttpClientFactory;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -9,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -37,10 +39,11 @@ public class GeminiLlmProvider implements LlmProvider {
         this.model = model;
         this.enabled = enabled && apiKey != null && !apiKey.isBlank();
         this.objectMapper = objectMapper;
-        this.restClient = RestClient.builder()
-                .baseUrl(baseUrl)
-                .defaultHeader("x-goog-api-key", apiKey != null ? apiKey : "")
-                .build();
+        this.restClient = AiHttpClientFactory.buildRestClient(
+                baseUrl,
+                Map.of("x-goog-api-key", apiKey != null ? apiKey : ""),
+                Duration.ofSeconds(5),
+                Duration.ofSeconds(25));
     }
 
     @Override public String getName() { return NAME; }

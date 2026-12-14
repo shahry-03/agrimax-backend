@@ -13,12 +13,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.data.domain.Pageable;
 
 import java.time.Instant;
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class RagPipelineServiceTest {
@@ -129,7 +131,7 @@ class RagPipelineServiceTest {
         KnowledgeDocument wheatDoc = buildDoc("USER", userId, "Multan Wheat Farm",
                 "User grows 10 acres of wheat in Multan and prefers morning irrigation.");
 
-        when(docRepo.findAccessibleCandidates(userId, userId.toString()))
+        when(docRepo.findAccessibleCandidates(eq(userId), eq(userId.toString()), any(Pageable.class)))
                 .thenReturn(List.of(escrowDoc, wheatDoc));
 
         // Repository returns newest-first; service reverses to chronological order

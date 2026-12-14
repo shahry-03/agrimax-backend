@@ -1,6 +1,8 @@
 package com.agrimax.ai.rag.repository;
 
 import com.agrimax.ai.rag.entity.KnowledgeDocument;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -22,12 +24,13 @@ public interface KnowledgeDocumentRepository extends JpaRepository<KnowledgeDocu
             """)
     List<KnowledgeDocument> findAccessibleCandidates(
             @Param("userId") UUID userId,
-            @Param("sessionId") String sessionId
+            @Param("sessionId") String sessionId,
+            Pageable pageable
     );
 
-    List<KnowledgeDocument> findByScopeOrderByCreatedAtDesc(String scope);
+    Page<KnowledgeDocument> findByScopeOrderByCreatedAtDesc(String scope, Pageable pageable);
 
-    List<KnowledgeDocument> findByScopeAndOwnerUserIdOrderByCreatedAtDesc(String scope, UUID ownerUserId);
+    Page<KnowledgeDocument> findByScopeAndOwnerUserIdOrderByCreatedAtDesc(String scope, UUID ownerUserId, Pageable pageable);
 
     long countByScope(String scope);
 

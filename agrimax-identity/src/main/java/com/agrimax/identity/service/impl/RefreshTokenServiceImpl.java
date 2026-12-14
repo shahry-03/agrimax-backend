@@ -77,15 +77,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
     @Override
     @Transactional
     public int revokeAllExcept(UUID userId, String currentJti) {
-        List<RefreshToken> active = getActiveSessionsForUser(userId);
-        int count = 0;
-        for (RefreshToken t : active) {
-            if (!t.getJti().equals(currentJti)) {
-                t.setRevoked(true);
-                refreshTokenRepository.save(t);
-                count++;
-            }
-        }
+        int count = refreshTokenRepository.revokeAllByUserIdExcept(userId, currentJti);
         log.info("Revoked {} other sessions for user: {}", count, userId);
         return count;
     }

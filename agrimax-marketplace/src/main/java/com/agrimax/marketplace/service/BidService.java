@@ -17,6 +17,8 @@ import com.agrimax.marketplace.repository.SellPostRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -144,14 +146,8 @@ public class BidService {
         bid.setStatus("ACCEPTED");
         bidRepository.save(bid);
 
-        // 4. Reject other pending bids
-        List<Bid> allBids = bidRepository.findByPost_IdOrderByBidPriceDesc(postId);
-        for (Bid b : allBids) {
-            if (!b.getId().equals(bidId) && "PENDING".equalsIgnoreCase(b.getStatus())) {
-                b.setStatus("REJECTED");
-                bidRepository.save(b);
-            }
-        }
+        // 4. Reject other pending bids in a single bulk update
+        bidRepository.rejectOtherPendingBids(postId, bidId);
 
         log.info("✅ Deal created: {} | post={} | bid={} | seller={} | buyer={} | amount={}",
                 deal.getId(), postId, bidId, sellerId, bid.getBuyerId(), deal.getFinalPrice());
@@ -170,7 +166,17 @@ public class BidService {
     }
 
     @Transactional(readOnly = true)
+    public Page<Bid> getBidsForPost(UUID postId, Pageable pageable) {
+        return bidRepository.findByPost_IdOrderByBidPriceDesc(postId, pageable);
+    }
+
+    @Transactional(readOnly = true)
     public List<Bid> getMyBids(UUID buyerId) {
         return bidRepository.findByBuyerIdOrderByCreatedAtDesc(buyerId);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Bid> getMyBids(UUID buyerId, Pageable pageable) {
+        return bidRepository.findByBuyerIdOrderByCreatedAtDesc(buyerId, pageable);
     }
 }

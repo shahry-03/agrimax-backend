@@ -18,6 +18,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -106,8 +107,8 @@ class DealServiceTest {
     void testGetDealsReconcilesAlreadyReleasedEscrow() {
         when(dealRepository.findBySellerIdOrBuyerIdOrderByCreatedAtDesc(sellerId, sellerId))
                 .thenReturn(List.of(pendingDeal));
-        when(escrowService.getEscrowForDeal(dealId)).thenReturn(
-                Escrow.builder().dealId(dealId).status("RELEASED").releasedAt(Instant.now()).build());
+        when(escrowService.getEscrowsForDeals(List.of(dealId))).thenReturn(
+                Map.of(dealId, Escrow.builder().dealId(dealId).status("RELEASED").releasedAt(Instant.now()).build()));
         when(dealRepository.save(any(Deal.class))).thenAnswer(inv -> inv.getArgument(0));
 
         List<Deal> deals = dealService.getDealsForUser(sellerId);

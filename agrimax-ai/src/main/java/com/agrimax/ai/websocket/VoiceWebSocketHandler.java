@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.RejectedExecutionException;
 
 /**
  * Advanced continuous voice WebSocket handler.
@@ -239,7 +240,14 @@ public class VoiceWebSocketHandler extends AbstractWebSocketHandler {
         session.setState(VoiceSessionState.PROCESSING);
         sendState(socket, VoiceSessionState.PROCESSING);
 
-        executor.execute(() -> processUtterance(socket, session, audio, mimeType));
+        try {
+            executor.execute(() -> processUtterance(socket, session, audio, mimeType));
+        } catch (RejectedExecutionException ex) {
+            log.warn("Voice WebSocket executor saturated for socket {}: {}", socket.getId(), ex.getMessage());
+            session.setProcessing(false);
+            resetToListening(socket, session);
+            sendError(socket, "SERVER_BUSY", "Voice server is busy, please try again");
+        }
     }
 
     // ═══════════════════════════════════════════════════════

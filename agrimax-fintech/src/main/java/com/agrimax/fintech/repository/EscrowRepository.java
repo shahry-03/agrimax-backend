@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -18,6 +19,8 @@ import java.util.UUID;
 public interface EscrowRepository extends JpaRepository<Escrow, UUID> {
 
     Optional<Escrow> findByDealId(UUID dealId);
+
+    List<Escrow> findByDealIdIn(Collection<UUID> dealIds);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT e FROM Escrow e WHERE e.dealId = :dealId")

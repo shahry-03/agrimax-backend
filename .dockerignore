@@ -1,0 +1,16 @@
+.git
+.gitignore
+.github
+.idea
+*.iml
+**/target
+.env
+**/.env
+.env.*
+*.env
+*.log
+logs/
+deploy/
+api_test.sh
+README.md
+*.md

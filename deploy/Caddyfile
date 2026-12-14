@@ -1,0 +1,26 @@
+{$DOMAIN::80} {
+    encode gzip zstd
+
+    request_body {
+        max_size 30MB
+    }
+
+    header {
+        -Server
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+    }
+
+    reverse_proxy backend:8080 {
+        header_up X-Real-IP {remote_host}
+        transport http {
+            dial_timeout 5s
+            response_header_timeout 60s
+            read_timeout 65s
+            write_timeout 65s
+            keepalive 90s
+            keepalive_idle_conns 100
+        }
+    }
+}

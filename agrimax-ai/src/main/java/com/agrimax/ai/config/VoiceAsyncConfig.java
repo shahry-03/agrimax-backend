@@ -10,11 +10,12 @@ public class VoiceAsyncConfig {
     @Bean(name = "voiceWsExecutor")
     public ThreadPoolTaskExecutor voiceWsExecutor() {
         ThreadPoolTaskExecutor exec = new ThreadPoolTaskExecutor();
-        exec.setCorePoolSize(4);
-        exec.setMaxPoolSize(16);
-        exec.setQueueCapacity(50);
+        exec.setCorePoolSize(16);
+        exec.setMaxPoolSize(64);
+        exec.setQueueCapacity(100);
         exec.setThreadNamePrefix("voice-ws-");
         exec.setWaitForTasksToCompleteOnShutdown(true);
+        exec.setAwaitTerminationSeconds(20);
         exec.initialize();
         return exec;
     }

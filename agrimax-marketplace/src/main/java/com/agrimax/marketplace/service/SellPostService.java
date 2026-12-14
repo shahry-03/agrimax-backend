@@ -7,6 +7,8 @@ import com.agrimax.marketplace.repository.SellPostRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,8 +55,18 @@ public class SellPostService {
     }
 
     @Transactional(readOnly = true)
+    public Page<SellPost> getPostsBySeller(UUID sellerId, Pageable pageable) {
+        return sellPostRepository.findBySellerIdOrderByCreatedAtDesc(sellerId, pageable);
+    }
+
+    @Transactional(readOnly = true)
     public List<SellPost> getActivePosts() {
         return sellPostRepository.findByStatusOrderByCreatedAtDesc("ACTIVE");
+    }
+
+    @Transactional(readOnly = true)
+    public Page<SellPost> getActivePosts(Pageable pageable) {
+        return sellPostRepository.findByStatusOrderByCreatedAtDesc("ACTIVE", pageable);
     }
 
     @Transactional(readOnly = true)

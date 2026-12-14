@@ -31,6 +31,7 @@ public class GoogleTranslateTtsProvider implements TtsProvider {
     private static final String NAME = "google-free";
     private static final int PRIORITY = 50; // Try after Azure (10)
     private static final int MAX_CHUNK_CHARS = 180;
+    private static final int MAX_CHUNKS = 8;
     private static final Set<String> SUPPORTED_LANGS = Set.of("en", "ur", "sd", "hi", "pa", "ps");
 
     private final RestClient restClient;
@@ -115,6 +116,9 @@ public class GoogleTranslateTtsProvider implements TtsProvider {
 
     private byte[] fetchChunks(String text, String tl) {
         List<String> chunks = chunkText(text, MAX_CHUNK_CHARS);
+        if (chunks.size() > MAX_CHUNKS) {
+            chunks = chunks.subList(0, MAX_CHUNKS);
+        }
         ByteArrayOutputStream out = new ByteArrayOutputStream();
 
         for (String chunk : chunks) {

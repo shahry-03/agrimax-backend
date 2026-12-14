@@ -5,10 +5,12 @@ import com.agrimax.identity.entity.User;
 import com.agrimax.identity.repository.OtpTokenRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
@@ -21,12 +23,19 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class OtpService {
 
     private static final int MAX_FAILED_ATTEMPTS = 3;
+    private static final int MAX_TRACKED_PHONES = 10_000;
+    private static final Duration ATTEMPT_TTL = Duration.ofHours(1);
+
+    private static final class AttemptEntry {
+        final AtomicInteger count = new AtomicInteger(0);
+        volatile Instant updatedAt = Instant.now();
+    }
 
     private final OtpTokenRepository otpTokenRepository;
     private final SecureRandom random = new SecureRandom();
 
-    /** In-memory failed attempt counter per phone. */
-    private final Map<String, AtomicInteger> failedAttempts = new ConcurrentHashMap<>();
+    /** Bounded in-memory failed attempt counter per phone. */
+    private final Map<String, AttemptEntry> failedAttempts = new ConcurrentHashMap<>();
 
     @Transactional
     public OtpToken generateAndSendOtp(User user) {
@@ -53,13 +62,16 @@ public class OtpService {
 
     @Transactional
     public boolean verifyOtp(String phoneNumber, String otpCode) {
+        if (failedAttempts.size() >= MAX_TRACKED_PHONES && !failedAttempts.containsKey(phoneNumber)) {
+            cleanupExpiredAttempts();
+        }
         // 🔒 Brute-force guard
-        AtomicInteger attempts = failedAttempts.computeIfAbsent(
-                phoneNumber, k -> new AtomicInteger(0));
+        AttemptEntry entry = failedAttempts.computeIfAbsent(phoneNumber, k -> new AttemptEntry());
 
-        if (attempts.get() >= MAX_FAILED_ATTEMPTS) {
+        if (entry.count.get() >= MAX_FAILED_ATTEMPTS) {
+            entry.updatedAt = Instant.now();
             log.warn("🚫 OTP brute-force blocked for phone: {} ({} failures)",
-                    phoneNumber, attempts.get());
+                    phoneNumber, entry.count.get());
             return false;
         }
 
@@ -77,10 +89,25 @@ public class OtpService {
         if (valid) {
             failedAttempts.remove(phoneNumber);   // reset on success
         } else {
-            int count = attempts.incrementAndGet();
+            int count = entry.count.incrementAndGet();
+            entry.updatedAt = Instant.now();
             log.warn("❌ Failed OTP attempt #{} for phone: {}", count, phoneNumber);
         }
 
         return valid;
+    }
+
+    @Scheduled(fixedRate = 900_000)
+    public void cleanupExpiredAttempts() {
+        Instant cutoff = Instant.now().minus(ATTEMPT_TTL);
+        failedAttempts.entrySet().removeIf(e -> e.getValue().updatedAt.isBefore(cutoff));
+        if (failedAttempts.size() >= MAX_TRACKED_PHONES) {
+            int toDrop = Math.max(1, failedAttempts.size() / 10);
+            var it = failedAttempts.keySet().iterator();
+            while (it.hasNext() && toDrop-- > 0) {
+                it.next();
+                it.remove();
+            }
+        }
     }
 }

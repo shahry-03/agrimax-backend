@@ -8,6 +8,8 @@ import com.agrimax.fintech.repository.TransactionRepository;
 import com.agrimax.fintech.repository.WalletRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +44,11 @@ public class WalletService {
     @Transactional(readOnly = true)
     public List<Transaction> getTransactions(UUID userId) {
         return transactionRepository.findByWallet_UserIdOrderByCreatedAtDesc(userId);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Transaction> getTransactions(UUID userId, Pageable pageable) {
+        return transactionRepository.findByWallet_UserIdOrderByCreatedAtDesc(userId, pageable);
     }
 
     @Transactional

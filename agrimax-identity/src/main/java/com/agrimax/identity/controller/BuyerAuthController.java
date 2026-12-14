@@ -64,6 +64,8 @@ public class BuyerAuthController {
     }
 
     @PostMapping("/verify-email")
+    @RateLimit(name = "buyer-verify-email", capacity = 10, refillTokens = 10,
+               refillPeriod = 15, refillUnit = RateLimit.RefillUnit.MINUTES)
     public ResponseEntity<ApiResponse<Void>> verifyEmail(
             @Valid @RequestBody VerifyEmailRequest request) {
         buyerAuthService.verifyEmail(request.token());
@@ -95,6 +97,8 @@ public class BuyerAuthController {
     }
 
     @PostMapping("/reset-password")
+    @RateLimit(name = "buyer-reset-pwd", capacity = 5, refillTokens = 5,
+               refillPeriod = 15, refillUnit = RateLimit.RefillUnit.MINUTES)
     public ResponseEntity<ApiResponse<Void>> resetPassword(
             @Valid @RequestBody ResetPasswordRequest request) {
         buyerAuthService.resetPassword(request);
@@ -131,8 +135,6 @@ public class BuyerAuthController {
     }
 
     private String extractIp(HttpServletRequest request) {
-        String fwd = request.getHeader("X-Forwarded-For");
-        if (fwd != null && !fwd.isBlank()) return fwd.split(",")[0].trim();
         String realIp = request.getHeader("X-Real-IP");
         if (realIp != null && !realIp.isBlank()) return realIp.trim();
         return request.getRemoteAddr();

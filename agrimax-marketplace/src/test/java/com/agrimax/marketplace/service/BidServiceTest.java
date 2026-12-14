@@ -123,13 +123,14 @@ class BidServiceTest {
             d.setId(UUID.randomUUID());
             return d;
         });
-        when(bidRepository.findByPost_IdOrderByBidPriceDesc(postId)).thenReturn(List.of(pendingBid));
+        when(bidRepository.rejectOtherPendingBids(postId, bidId)).thenReturn(0);
 
         Deal deal = bidService.acceptBid(bidId, sellerId);
 
         assertNotNull(deal.getId());
         assertEquals("SOLD", activePost.getStatus());
         assertEquals("ACCEPTED", pendingBid.getStatus());
+        verify(bidRepository).rejectOtherPendingBids(postId, bidId);
         verify(escrowService).holdFunds(deal.getId(), buyerId, sellerId, new BigDecimal("50"));
         verify(eventPublisher).publishEvent(any(Object.class));
     }

@@ -1,9 +1,14 @@
 server:
-  port: 8080
+  port: ${PORT:8080}
+  forward-headers-strategy: native
+  shutdown: graceful
 
 spring:
   application:
     name: agrimax-backend
+
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
 
   config:
     import: optional:file:.env[.properties]
@@ -64,6 +69,18 @@ spring:
       pool:
         size: 2
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+  health:
+    mail:
+      enabled: false
+
 # ═══════════════════════════════════════════════════════════
 # AGRIMAX CUSTOM CONFIGURATION (MERGED)
 # ═══════════════════════════════════════════════════════════
@@ -77,7 +94,7 @@ agrimax:
   # ── AI (Gemini, Groq, Whisper, TTS) ──
   ai:
     gemini:
-      api-key: ${GEMINI_API_KEY}
+      api-key: ${GEMINI_API_KEY:}
       model: gemini-2.5-flash
       base-url: https://generativelanguage.googleapis.com/v1beta
       enabled: true
@@ -85,7 +102,7 @@ agrimax:
     groq:
       llm:
         enabled: true
-        api-key: ${GROQ_API_KEY}
+        api-key: ${GROQ_API_KEY:}
         base-url: https://api.groq.com/openai/v1
         # ⚡ Note: agar 404 aaye to https://console.groq.com/playground
         #    pe available model check karo. Koi na mile to fallback works.
@@ -95,7 +112,7 @@ agrimax:
       max-audio-size-mb: 25
       groq:
         enabled: true
-        api-key: ${GROQ_API_KEY}
+        api-key: ${GROQ_API_KEY:}
         base-url: https://api.groq.com/openai/v1
         model: whisper-large-v3-turbo
       openai:
@@ -131,7 +148,7 @@ agrimax:
 
   # ── Voice ──
   voice:
-    mock-stt: true
+    mock-stt: ${VOICE_MOCK_STT:true}
 
   # ── CORS ──
   cors:
@@ -141,10 +158,10 @@ agrimax:
   identity:
     cookie:
       refresh-token-name: refresh_token
-      secure: false
+      secure: ${COOKIE_SECURE:false}
       http-only: true
-      same-site: Lax
-      domain: ""
+      same-site: ${COOKIE_SAME_SITE:Lax}
+      domain: ${COOKIE_DOMAIN:}
 
     lockout:
       enabled: true
@@ -171,3 +188,7 @@ agrimax:
   # ── Rate Limit ──
   rate-limit:
     enabled: ${RATE_LIMIT_ENABLED:true}
+
+  # ── Payments ──
+  payments:
+    webhook-secret: ${PAYMENTS_WEBHOOK_SECRET:change-me-in-prod}

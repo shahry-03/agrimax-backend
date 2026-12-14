@@ -1,12 +1,12 @@
 package com.agrimax.marketplace.controller;
 
 import com.agrimax.common.dto.ApiResponse;
+import com.agrimax.common.dto.PaginationSupport;
 import com.agrimax.marketplace.entity.Bid;
 import com.agrimax.marketplace.entity.Deal;
 import com.agrimax.marketplace.service.BidService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.access.prepost.PreAuthorize;
 
@@ -38,25 +38,28 @@ public class BidController {
     }
 
     @GetMapping("/posts/{postId}/bids")
-    @Transactional(readOnly = true)
-    public ResponseEntity<ApiResponse<List<Bid>>> getBidsForPost(@PathVariable UUID postId) {
-        return ResponseEntity.ok(ApiResponse.success(
-                bidService.getBidsForPost(postId),
-                "Bids loaded", "بولیاں لوڈ ہوگئیں"));
+    public ResponseEntity<ApiResponse<List<Bid>>> getBidsForPost(
+            @PathVariable UUID postId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        return PaginationSupport.ok(
+                bidService.getBidsForPost(postId, PaginationSupport.bounded(page, size)),
+                "Bids loaded", "بولیاں لوڈ ہوگئیں");
     }
 
     @GetMapping("/my-bids")
-    @Transactional(readOnly = true)
-    public ResponseEntity<ApiResponse<List<Bid>>> getMyBids(Principal principal) {
+    public ResponseEntity<ApiResponse<List<Bid>>> getMyBids(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size,
+            Principal principal) {
         UUID buyerId = UUID.fromString(principal.getName());
-        return ResponseEntity.ok(ApiResponse.success(
-                bidService.getMyBids(buyerId),
-                "Your bids loaded", "آپ کی بولیاں لوڈ ہوگئیں"));
+        return PaginationSupport.ok(
+                bidService.getMyBids(buyerId, PaginationSupport.bounded(page, size)),
+                "Your bids loaded", "آپ کی بولیاں لوڈ ہوگئیں");
     }
 
     // 🆕 — Seller accepts a bid → deal created + escrow held
     @PostMapping("/bids/{bidId}/accept")
-    @Transactional
     public ResponseEntity<ApiResponse<Deal>> acceptBid(
             @PathVariable UUID bidId, Principal principal) {
         UUID sellerId = UUID.fromString(principal.getName());

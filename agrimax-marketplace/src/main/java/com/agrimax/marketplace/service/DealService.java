@@ -18,11 +18,14 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Slf4j
@@ -41,13 +44,20 @@ public class DealService {
     @Transactional
     public List<Deal> getDealsForUser(UUID userId) {
         List<Deal> deals = dealRepository.findBySellerIdOrBuyerIdOrderByCreatedAtDesc(userId, userId);
-        deals.forEach(this::reconcileAndAttachEscrow);
+        reconcileAndAttachEscrows(deals);
         return deals;
     }
 
     @Transactional
+    public Page<Deal> getDealsForUser(UUID userId, Pageable pageable) {
+        Page<Deal> page = dealRepository.findBySellerIdOrBuyerIdOrderByCreatedAtDesc(userId, userId, pageable);
+        reconcileAndAttachEscrows(page.getContent());
+        return page;
+    }
+
+    @Transactional
     public Deal getDealById(UUID dealId, UUID userId) {
-        Deal deal = dealRepository.findById(dealId)
+        Deal deal = dealRepository.findWithDetailsById(dealId)
                 .orElseThrow(() -> new ResourceNotFoundException("Deal not found: " + dealId));
         if (!deal.getSellerId().equals(userId) && !deal.getBuyerId().equals(userId)) {
             throw new ResourceNotFoundException("Deal not found");
@@ -76,10 +86,30 @@ public class DealService {
         });
     }
 
+    private void reconcileAndAttachEscrows(List<Deal> deals) {
+        if (deals == null || deals.isEmpty()) return;
+        List<UUID> dealIds = deals.stream().map(Deal::getId).toList();
+        Map<UUID, Escrow> escrowMap = escrowService.getEscrowsForDeals(dealIds);
+        for (Deal deal : deals) {
+            reconcileWithEscrow(deal, escrowMap.get(deal.getId()));
+        }
+    }
+
     private Deal reconcileAndAttachEscrow(Deal deal) {
         try {
             Escrow escrow = escrowService.getEscrowForDeal(deal.getId());
-            if (escrow == null) return deal;
+            return reconcileWithEscrow(deal, escrow);
+        } catch (ResourceNotFoundException ignored) {
+            // Deal has no escrow row yet
+        } catch (Exception e) {
+            log.debug("Could not reconcile escrow for deal {}: {}", deal.getId(), e.getMessage());
+        }
+        return deal;
+    }
+
+    private Deal reconcileWithEscrow(Deal deal, Escrow escrow) {
+        if (escrow == null) return deal;
+        try {
             deal.setEscrowStatus(escrow.getStatus());
 
             if ("PENDING".equalsIgnoreCase(deal.getStatus())) {
@@ -93,8 +123,6 @@ public class DealService {
                     log.info("🔄 Reconciled deal {} PENDING → CANCELLED (escrow already REFUNDED)", deal.getId());
                 }
             }
-        } catch (ResourceNotFoundException ignored) {
-            // Deal has no escrow row yet
         } catch (Exception e) {
             log.debug("Could not reconcile escrow for deal {}: {}", deal.getId(), e.getMessage());
         }

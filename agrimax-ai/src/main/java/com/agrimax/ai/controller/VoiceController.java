@@ -8,6 +8,7 @@ import com.agrimax.ai.service.ResponseLocalizerService;
 import com.agrimax.ai.service.SpeechToTextService;
 import com.agrimax.ai.tts.VoiceResponseEnricher;
 import com.agrimax.common.dto.ApiResponse;
+import com.agrimax.common.ratelimit.RateLimit;
 import com.agrimax.common.voice.CommandResult;
 import com.agrimax.common.voice.UIAction;
 import com.agrimax.common.voice.VoiceIntent;
@@ -15,6 +16,7 @@ import com.agrimax.identity.entity.User;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -37,6 +39,8 @@ public class VoiceController {
     private final ResponseLocalizerService responseLocalizerService;
 
     @PostMapping("/command")
+    @RateLimit(name = "voice-command", capacity = 25, refillTokens = 25,
+               refillPeriod = 1, refillUnit = RateLimit.RefillUnit.MINUTES)
     public ResponseEntity<ApiResponse<Map<String, Object>>> processVoiceCommand(
             @Valid @RequestBody VoiceCommandRequest request,
             @AuthenticationPrincipal User user) {   // 🆕 null if anonymous
@@ -151,6 +155,8 @@ public class VoiceController {
     }
 
     @PostMapping("/tts")
+    @RateLimit(name = "voice-tts", capacity = 20, refillTokens = 20,
+               refillPeriod = 1, refillUnit = RateLimit.RefillUnit.MINUTES)
     public ResponseEntity<ApiResponse<Map<String, Object>>> synthesizeSpeech(
             @RequestBody Map<String, String> body) {
         String text = body != null ? body.get("text") : null;
@@ -159,11 +165,17 @@ public class VoiceController {
             return ResponseEntity.badRequest().body(
                     ApiResponse.error("EMPTY_TEXT", "Text is required for TTS", "آواز کے لیے متن درکار ہے"));
         }
+        if (text.length() > 2000) {
+            return ResponseEntity.badRequest().body(
+                    ApiResponse.error("TEXT_TOO_LONG",
+                            "Text must be at most 2000 characters",
+                            "متن زیادہ سے زیادہ 2000 حروف کا ہو سکتا ہے"));
+        }
 
         String normLang = responseLocalizerService.normalizeLang(language);
         var audio = voiceEnricher.enrichText(text, normLang);
         if (!audio.available()) {
-            return ResponseEntity.ok(ApiResponse.error(
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(ApiResponse.error(
                     "TTS_UNAVAILABLE",
                     "Server TTS is currently unavailable",
                     "سرور آواز اس وقت دستیاب نہیں ہے"));

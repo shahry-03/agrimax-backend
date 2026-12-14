@@ -1,12 +1,12 @@
 package com.agrimax.fintech.controller;
 
 import com.agrimax.common.dto.ApiResponse;
+import com.agrimax.common.dto.PaginationSupport;
 import com.agrimax.fintech.entity.Transaction;
 import com.agrimax.fintech.entity.Wallet;
 import com.agrimax.fintech.service.WalletService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import java.security.Principal;
 import java.util.List;
@@ -27,11 +27,14 @@ public class WalletController {
     }
 
     @GetMapping("/transactions")
-    @Transactional(readOnly = true)
-    public ResponseEntity<ApiResponse<List<Transaction>>> getTransactions(Principal principal) {
+    public ResponseEntity<ApiResponse<List<Transaction>>> getTransactions(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size,
+            Principal principal) {
         UUID userId = UUID.fromString(principal.getName());
-        return ResponseEntity.ok(ApiResponse.success(
-                walletService.getTransactions(userId), "Transactions loaded", "لین دین لوڈ ہوگئے"));
+        return PaginationSupport.ok(
+                walletService.getTransactions(userId, PaginationSupport.bounded(page, size)),
+                "Transactions loaded", "لین دین لوڈ ہوگئے");
     }
 }
 

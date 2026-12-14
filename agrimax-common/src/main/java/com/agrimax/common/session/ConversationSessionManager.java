@@ -14,12 +14,29 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class ConversationSessionManager {
 
+    private static final int MAX_SESSIONS = 5_000;
+
     private final ConcurrentHashMap<String, ConversationSession> sessions = new ConcurrentHashMap<>();
 
     /**
      * Returns the existing session for the given userId, or creates a new one.
      */
     public ConversationSession getOrCreate(String userId) {
+        ConversationSession existing = sessions.get(userId);
+        if (existing != null) {
+            return existing;
+        }
+        if (sessions.size() >= MAX_SESSIONS) {
+            cleanupExpiredSessions();
+            if (sessions.size() >= MAX_SESSIONS) {
+                int toDrop = Math.max(1, sessions.size() / 10);
+                var it = sessions.keySet().iterator();
+                while (it.hasNext() && toDrop-- > 0) {
+                    it.next();
+                    it.remove();
+                }
+            }
+        }
         return sessions.computeIfAbsent(userId, ConversationSession::new);
     }
 

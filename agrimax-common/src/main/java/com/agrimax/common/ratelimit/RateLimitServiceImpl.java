@@ -15,6 +15,8 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class RateLimitServiceImpl implements RateLimitService {
 
+    private static final int MAX_CLIENTS_PER_BUCKET = 10_000;
+
     /** bucketName -> (clientKey -> Bucket) */
     private final Map<String, Map<String, Bucket>> buckets = new ConcurrentHashMap<>();
 
@@ -74,7 +76,6 @@ public class RateLimitServiceImpl implements RateLimitService {
                     removed++;
                 }
             }
-            if (clientBuckets.isEmpty()) buckets.remove(bucketName);
         }
 
         if (removed > 0) {
@@ -85,9 +86,37 @@ public class RateLimitServiceImpl implements RateLimitService {
     // ─────────────────────────────────────────────────────────
 
     private Bucket getOrCreateBucket(String bucketName, String clientKey, RateLimit config) {
-        return buckets
-                .computeIfAbsent(bucketName, k -> new ConcurrentHashMap<>())
-                .computeIfAbsent(clientKey, k -> createBucket(config));
+        Map<String, Bucket> clientBuckets = buckets.computeIfAbsent(bucketName, k -> new ConcurrentHashMap<>());
+        Bucket existing = clientBuckets.get(clientKey);
+        if (existing != null) {
+            return existing;
+        }
+        if (clientBuckets.size() >= MAX_CLIENTS_PER_BUCKET) {
+            evictStaleOrExcess(bucketName, clientBuckets);
+        }
+        return clientBuckets.computeIfAbsent(clientKey, k -> createBucket(config));
+    }
+
+    private void evictStaleOrExcess(String bucketName, Map<String, Bucket> clientBuckets) {
+        Instant staleCutoff = Instant.now().minus(Duration.ofMinutes(15));
+        var it = clientBuckets.keySet().iterator();
+        while (it.hasNext()) {
+            String key = it.next();
+            Instant last = lastAccess.get(bucketName + ":" + key);
+            if (last == null || last.isBefore(staleCutoff)) {
+                it.remove();
+                lastAccess.remove(bucketName + ":" + key);
+            }
+        }
+        if (clientBuckets.size() >= MAX_CLIENTS_PER_BUCKET) {
+            int toDrop = Math.max(1, clientBuckets.size() / 10);
+            var dropIt = clientBuckets.keySet().iterator();
+            while (dropIt.hasNext() && toDrop-- > 0) {
+                String key = dropIt.next();
+                dropIt.remove();
+                lastAccess.remove(bucketName + ":" + key);
+            }
+        }
     }
 
     private Bucket createBucket(RateLimit config) {

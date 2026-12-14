@@ -43,6 +43,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/crops/public/**").permitAll()
                         .requestMatchers("/api/v1/ai/tip").permitAll()
                         .requestMatchers("/actuator/health").permitAll()
+                        .requestMatchers("/actuator/metrics", "/actuator/metrics/**", "/actuator/**").hasRole("ADMIN")
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/uploads/**").permitAll()
 

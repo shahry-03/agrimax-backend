@@ -1,6 +1,7 @@
 package com.agrimax.notification.controller;
 
 import com.agrimax.common.dto.ApiResponse;
+import com.agrimax.common.dto.PaginationSupport;
 import com.agrimax.notification.entity.Notification;
 import com.agrimax.notification.service.NotificationService;
 import lombok.RequiredArgsConstructor;
@@ -20,19 +21,25 @@ public class NotificationController {
     private final NotificationService notificationService;
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<Notification>>> getAll(Principal principal) {
+    public ResponseEntity<ApiResponse<List<Notification>>> getAll(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size,
+            Principal principal) {
         UUID userId = UUID.fromString(principal.getName());
-        return ResponseEntity.ok(ApiResponse.success(
-                notificationService.getAll(userId),
-                "Notifications loaded", "اطلاعات لوڈ ہوگئیں"));
+        return PaginationSupport.ok(
+                notificationService.getAll(userId, PaginationSupport.bounded(page, size)),
+                "Notifications loaded", "اطلاعات لوڈ ہوگئیں");
     }
 
     @GetMapping("/unread")
-    public ResponseEntity<ApiResponse<List<Notification>>> getUnread(Principal principal) {
+    public ResponseEntity<ApiResponse<List<Notification>>> getUnread(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size,
+            Principal principal) {
         UUID userId = UUID.fromString(principal.getName());
-        return ResponseEntity.ok(ApiResponse.success(
-                notificationService.getUnread(userId),
-                "Unread notifications loaded", "غیر پڑھی اطلاعات لوڈ ہوگئیں"));
+        return PaginationSupport.ok(
+                notificationService.getUnread(userId, PaginationSupport.bounded(page, size)),
+                "Unread notifications loaded", "غیر پڑھی اطلاعات لوڈ ہوگئیں");
     }
 
     @GetMapping("/unread-count")

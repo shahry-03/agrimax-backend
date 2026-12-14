@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -137,9 +138,9 @@ public class HybridLlmService {
     // ══════════════════════════════════════════════════════════
 
     public Map<String, Object> getStatus() {
-        Map<String, Object> status = new ConcurrentHashMap<>();
+        Map<String, Object> status = new LinkedHashMap<>();
         providerFactory.getProviders().forEach(p -> {
-            Map<String, Object> info = new ConcurrentHashMap<>();
+            Map<String, Object> info = new LinkedHashMap<>();
             info.put("priority", p.getPriority());
             info.put("inCooldown", isInCooldown(p.getName()));
             info.put("cooldownUntil", cooldownUntil.get(p.getName()));

@@ -11,6 +11,8 @@ import com.agrimax.common.exception.UnauthorizedException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +27,10 @@ import java.util.*;
 @Slf4j
 @Service
 public class RagPipelineService {
+
+    private static final int MAX_RAG_CANDIDATES = 200;
+    private static final int MAX_LIST_DOCUMENTS = 100;
+    private static final int MAX_TOP_K = 20;
 
     private static final Set<String> TRIVIAL_INTENTS = Set.of(
             "STOP_LISTENING", "GO_BACK", "NAVIGATE"
@@ -70,7 +76,7 @@ public class RagPipelineService {
         return enabled;
     }
 
-    @Transactional
+    // Intentionally non-transactional so HikariCP DB connections are not held open during external embedding HTTP calls.
     public List<KnowledgeDocument> ingestDocument(
             String title,
             String content,
@@ -118,7 +124,7 @@ public class RagPipelineService {
         return saved;
     }
 
-    @Transactional
+    // Intentionally non-transactional across the outer method so embedding HTTP calls do not pin DB connections.
     public void recordTurnAndMemorize(
             String sessionId,
             UUID userId,
@@ -206,18 +212,21 @@ public class RagPipelineService {
         }
     }
 
-    @Transactional(readOnly = true)
+    // Intentionally non-transactional so embeddingService.embed(query) does not hold a HikariCP connection.
     public RagContext retrieveContext(String query, UUID userId, String sessionId, Integer topKOverride) {
         if (!enabled || query == null || query.isBlank()) {
             return RagContext.empty();
         }
 
-        int k = topKOverride != null && topKOverride > 0 ? topKOverride : defaultTopK;
+        int k = topKOverride != null && topKOverride > 0
+                ? Math.min(topKOverride, MAX_TOP_K)
+                : defaultTopK;
         List<ConversationTurn> recent = loadRecentTurns(userId, sessionId, defaultRecentTurns);
 
         List<KnowledgeDocument> candidates;
         try {
-            candidates = docRepo.findAccessibleCandidates(userId, sessionId);
+            candidates = docRepo.findAccessibleCandidates(
+                    userId, sessionId, PageRequest.of(0, MAX_RAG_CANDIDATES));
         } catch (Exception e) {
             log.warn("[RAG] Candidate lookup failed: {}", e.getMessage());
             candidates = List.of();
@@ -236,17 +245,18 @@ public class RagPipelineService {
     @Transactional(readOnly = true)
     public List<KnowledgeDocument> listDocuments(String scope, UUID userId, boolean isAdmin) {
         String s = scope == null ? "USER" : scope.trim().toUpperCase(Locale.ROOT);
+        PageRequest page = PageRequest.of(0, MAX_LIST_DOCUMENTS);
         if ("GLOBAL".equals(s)) {
-            return docRepo.findByScopeOrderByCreatedAtDesc("GLOBAL");
+            return docRepo.findByScopeOrderByCreatedAtDesc("GLOBAL", page).getContent();
         }
         if ("ALL".equals(s) && isAdmin) {
-            return docRepo.findAll();
+            return docRepo.findAll(PageRequest.of(0, MAX_LIST_DOCUMENTS, Sort.by(Sort.Direction.DESC, "createdAt"))).getContent();
         }
         if ("ALL".equals(s)) {
-            return docRepo.findAccessibleCandidates(userId, userId != null ? userId.toString() : null);
+            return docRepo.findAccessibleCandidates(userId, userId != null ? userId.toString() : null, page);
         }
         return userId != null
-                ? docRepo.findByScopeAndOwnerUserIdOrderByCreatedAtDesc("USER", userId)
+                ? docRepo.findByScopeAndOwnerUserIdOrderByCreatedAtDesc("USER", userId, page).getContent()
                 : List.of();
     }
 

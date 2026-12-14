@@ -1,6 +1,7 @@
 package com.agrimax.marketplace.controller;
 
 import com.agrimax.common.dto.ApiResponse;
+import com.agrimax.common.dto.PaginationSupport;
 import com.agrimax.common.exception.BadRequestException;
 import com.agrimax.marketplace.entity.SellPost;
 import com.agrimax.marketplace.service.SellPostService;
@@ -23,16 +24,23 @@ public class SellPostController {
     private final SellPostService sellPostService;
 
     @GetMapping("/posts")
-    public ResponseEntity<ApiResponse<List<SellPost>>> getActivePosts() {
-        return ResponseEntity.ok(ApiResponse.success(
-                sellPostService.getActivePosts(), "Posts loaded", "پوسٹس لوڈ ہوگئیں"));
+    public ResponseEntity<ApiResponse<List<SellPost>>> getActivePosts(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        return PaginationSupport.ok(
+                sellPostService.getActivePosts(PaginationSupport.bounded(page, size)),
+                "Posts loaded", "پوسٹس لوڈ ہوگئیں");
     }
 
     @GetMapping("/my-posts")
-    public ResponseEntity<ApiResponse<List<SellPost>>> getMyPosts(Principal principal) {
+    public ResponseEntity<ApiResponse<List<SellPost>>> getMyPosts(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size,
+            Principal principal) {
         UUID userId = UUID.fromString(principal.getName());
-        return ResponseEntity.ok(ApiResponse.success(
-                sellPostService.getPostsBySeller(userId), "Your posts loaded", "آپ کی پوسٹس لوڈ ہوگئیں"));
+        return PaginationSupport.ok(
+                sellPostService.getPostsBySeller(userId, PaginationSupport.bounded(page, size)),
+                "Your posts loaded", "آپ کی پوسٹس لوڈ ہوگئیں");
     }
 
     @PostMapping("/posts")

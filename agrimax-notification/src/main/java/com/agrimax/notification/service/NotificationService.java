@@ -4,6 +4,8 @@ import com.agrimax.notification.entity.Notification;
 import com.agrimax.notification.repository.NotificationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,8 +40,18 @@ public class NotificationService {
     }
 
     @Transactional(readOnly = true)
+    public Page<Notification> getUnread(UUID userId, Pageable pageable) {
+        return repository.findByUserIdAndIsReadFalseOrderByCreatedAtDesc(userId, pageable);
+    }
+
+    @Transactional(readOnly = true)
     public List<Notification> getAll(UUID userId) {
         return repository.findByUserIdOrderByCreatedAtDesc(userId);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Notification> getAll(UUID userId, Pageable pageable) {
+        return repository.findByUserIdOrderByCreatedAtDesc(userId, pageable);
     }
 
     // 🆕
@@ -64,11 +76,6 @@ public class NotificationService {
     // 🆕 — bulk mark-all
     @Transactional
     public int markAllAsRead(UUID userId) {
-        List<Notification> unread = repository
-                .findByUserIdAndIsReadFalseOrderByCreatedAtDesc(userId);
-        if (unread.isEmpty()) return 0;
-        unread.forEach(n -> n.setIsRead(true));
-        repository.saveAll(unread);
-        return unread.size();
+        return repository.markAllReadByUserId(userId);
     }
 }

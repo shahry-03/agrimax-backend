@@ -19,9 +19,14 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -170,6 +175,15 @@ public class EscrowService {
     public Escrow getEscrowForDeal(UUID dealId) {
         return escrowRepository.findByDealId(dealId)
                 .orElseThrow(() -> new ResourceNotFoundException("Escrow not found for deal: " + dealId));
+    }
+
+    @Transactional(readOnly = true)
+    public Map<UUID, Escrow> getEscrowsForDeals(Collection<UUID> dealIds) {
+        if (dealIds == null || dealIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return escrowRepository.findByDealIdIn(dealIds).stream()
+                .collect(Collectors.toMap(Escrow::getDealId, Function.identity(), (a, b) -> a));
     }
 
     private Escrow completeRelease(Escrow escrow) {

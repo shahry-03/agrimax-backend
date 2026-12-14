@@ -2,6 +2,8 @@ package com.agrimax.ai.controller;
 
 import com.agrimax.ai.dto.request.AudioInput;
 import com.agrimax.ai.dto.response.TranscriptionResult;
+import com.agrimax.ai.exception.WhisperException;
+import com.agrimax.ai.llm.LlmException;
 import com.agrimax.ai.rag.service.RagPipelineService;
 import com.agrimax.ai.service.CommandRouterService;
 import com.agrimax.ai.service.IntentDetectionService;
@@ -10,16 +12,19 @@ import com.agrimax.ai.service.ResponseLocalizerService;
 import com.agrimax.ai.service.SpeechToTextService;
 import com.agrimax.ai.tts.VoiceResponseEnricher;
 import com.agrimax.common.dto.ApiResponse;
+import com.agrimax.common.ratelimit.RateLimit;
 import com.agrimax.common.voice.CommandResult;
 import com.agrimax.common.voice.UIAction;
 import com.agrimax.common.voice.VoiceIntent;
 import com.agrimax.identity.entity.User;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.HashMap;
@@ -41,6 +46,8 @@ public class AudioController {
     private final ResponseLocalizerService responseLocalizerService;
 
     @PostMapping(value = "/audio", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @RateLimit(name = "voice-audio", capacity = 12, refillTokens = 12,
+               refillPeriod = 1, refillUnit = RateLimit.RefillUnit.MINUTES)
     public ResponseEntity<ApiResponse<Map<String, Object>>> processAudioCommand(
             @RequestParam("audio") MultipartFile audio,
             @RequestParam(value = "sessionId", required = false) String sessionId,
@@ -146,9 +153,11 @@ public class AudioController {
                             .data(responseData)
                             .build());
 
+        } catch (WhisperException | LlmException | ResourceAccessException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Audio command failed: {}", e.getMessage(), e);
-            return ResponseEntity.ok(
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(
                     ApiResponse.error("AUDIO_ERROR",
                             "Could not process your audio. Please try again.",
                             "آپ کی آڈیو پر عمل نہیں ہو سکا۔ دوبارہ کوشش کریں۔"));

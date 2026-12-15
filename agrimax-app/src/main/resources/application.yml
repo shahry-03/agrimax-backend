@@ -196,3 +196,4 @@ agrimax:
   # ── Payments ──
   payments:
     webhook-secret: ${PAYMENTS_WEBHOOK_SECRET:change-me-in-prod}
+    self-topup-enabled: ${WALLET_SELF_TOPUP_ENABLED:${OTP_DEMO_MODE:true}}

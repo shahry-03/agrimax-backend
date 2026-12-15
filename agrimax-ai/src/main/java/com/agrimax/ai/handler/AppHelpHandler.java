@@ -57,8 +57,7 @@ public class AppHelpHandler implements CommandHandler {
 
             log.info("Delegating substantive HELP query to RAG-grounded GeminiChatService: \"{}\"", rawText);
             String[] response = geminiChatService.getHelpResponse(rawText, sessionId, userId, targetLanguage);
-            if (response.length >= 3 && response[2] != null && !response[2].isBlank()
-                    && !"en".equalsIgnoreCase(targetLanguage) && !"ur".equalsIgnoreCase(targetLanguage)) {
+            if (GeminiChatService.shouldUseLocalized(response, targetLanguage)) {
                 return CommandResult.ok(
                         response[1],
                         response[0],

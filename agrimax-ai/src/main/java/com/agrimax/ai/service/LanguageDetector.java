@@ -91,7 +91,9 @@ public class LanguageDetector {
                 // Interrogatives unique to Urdu/Hindi
                 "kya", "kyun", "kyon", "kyunkay", "kabhi", "kaisi", "kaisa",
                 "kitna", "kitni", "kitne", "kaise", "kaisay",
+                "kisne", "kis", "malik", "maqsad", "tumhein", "apko", "aapko", "kirdar",
                 // Urdu-specific verbs
+                "banaya", "banai", "tayyar",
                 "bechna", "bechni", "bechoon", "bechdo",
                 "kholo", "kholna", "dikhao", "dikhana", "batao", "batana",
                 "karo", "karna", "karlo", "krlo",
@@ -115,6 +117,7 @@ public class LanguageDetector {
         // ── Weight 2: Strong Roman Urdu signal ──
         List<String> w2 = List.of(
                 // Connectors/particles
+                "kon", "kaun", "kiya", "kiye", "ne", "ka", "ki", "ke", "ko", "aur", "mein", "par",
                 "hai", "hain", "tha", "thi", "the", "hoga", "hogi", "honge",
                 "nahi", "nahin", "haan", "bilkul", "zaroor", "shayad",
                 "aaj", "kal", "parson", "abhi", "phir", "phir",

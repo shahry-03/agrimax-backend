@@ -52,8 +52,7 @@ public class UnknownIntentHandler implements CommandHandler {
                     targetLanguage
             );
 
-            if (response.length >= 3 && response[2] != null && !response[2].isBlank()
-                    && !"en".equalsIgnoreCase(targetLanguage) && !"ur".equalsIgnoreCase(targetLanguage)) {
+            if (GeminiChatService.shouldUseLocalized(response, targetLanguage)) {
                 return CommandResult.ok(
                         response[1],
                         response[0],

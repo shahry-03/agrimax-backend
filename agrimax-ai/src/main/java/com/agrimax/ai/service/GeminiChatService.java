@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * High-level AI chat service — delegates to HybridLlmService (Gemini + Groq)
@@ -33,10 +34,35 @@ public class GeminiChatService {
     private final AgriMaxIdentityProperties identityProperties;
     private final CropService cropService;
 
+    private static final Pattern URDU_OR_DEVANAGARI_SCRIPT =
+            Pattern.compile("[\\u0600-\\u06FF\\u0750-\\u077F\\u0900-\\u097F]");
+
+    private static final Pattern ROMAN_URDU_MARKERS = Pattern.compile(
+            "\\b(kisne|kis\\s+ne|banaya|banai|kyun|kyon|kaise|kaisay|kaun|kon|kya|malik|maqsad|"
+            + "tumhein|tumhe|mujhe|mera|meri|batao|hai|hain|kiya|karon|karo|tayyar|aur|mein|apko|aapko)\\b",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern DIRECT_CREATOR_QUERY_PATTERN = Pattern.compile(
+            "(who\\s+(created|developed|built|made|owns|is\\s+the\\s+(owner|creator|founder|developer)|is\\s+behind|are\\s+.*?(team|creators|founders|developers))"
+            + "|\\b(creator|founder|owner|developer|team\\s+members?)\\b.*\\b(agrimax|you|app|platform)\\b"
+            + "|(developed|created|built|made)\\s+you"
+            + "|kis\\s*ne\\s*(banaya|banai|develop|tayyar)|banane\\s+wal[ae]|malik\\s+(kaun|kon)|team\\s+(mein|me)\\s+(kaun|kon)|team\\s+members\\s+(kaun|kon)"
+            + "|کس\\s+نے\\s+(بنایا|تیار\\s+کیا)|بنانے\\s+وال[اے]|مالک\\s+کون|ٹیم\\s+ممبر|تمہیں\\s+کس\\s+نے\\s+بنایا)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+    );
+
+    private static final Pattern NON_IDENTITY_TOPIC_PATTERN = Pattern.compile(
+            "(how\\s+was|how\\s+it\\s+was\\s+built|tech\\s*stack|architecture|spring\\s*boot|react|database|docker|aws|"
+            + "escrow|wallet|price|mandi|keemat|qeemat|rate|wheat|gandum|crop|fasal|fertilizer|khaad|"
+            + "remember|yaad\\s+rakho|kaise\\s+banaya|کیسے\\s+بنایا)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+    );
+
     private static final String HELP_SYSTEM_PROMPT = """
             You are AgriMax AI, an expert, intelligent assistant created by %s.
             You can answer ALL types of questions accurately:
-            1. Questions about AgriMax (who created/owns it, how it was built, why it was created, architecture, escrow, wallet, voice commands) — ALWAYS rely strictly on the Official AgriMax Project Identity and Retrieved Knowledge below. Never invent another creator or owner.
+            1. Questions about AgriMax (who created/owns it, team members, how it was built, why it was created, architecture, escrow, wallet, voice commands) — ALWAYS rely strictly on the Official AgriMax Project Identity and Retrieved Knowledge below. Specifically, %s led the development as his Final Year Project (FYP) at Mehran University of Engineering and Technology (MUET) with the support and collaboration of team members %s. NEVER change the founders' or team members' names, and NEVER invent additional developers, companies, or ownership claims.
             2. Agricultural questions (crops, soil, fertilizer, pests, weather, livestock, irrigation, storage, yield math).
             3. Live Pakistani mandi price comparisons and calculations — use the Live Market Snapshot below whenever prices are mentioned.
             4. General knowledge, science, technology, math, and business questions — answer clearly and helpfully without refusing valid non-harmful questions.
@@ -111,6 +137,26 @@ public class GeminiChatService {
      */
     public String[] getHelpResponse(String userText, String sessionId, UUID userId, String targetLanguage) {
         log.info("Getting RAG-enriched response for: \"{}\" (lang={})", userText, targetLanguage);
+        boolean extraLang = isExtraLanguage(targetLanguage);
+        boolean romanUrdu = isRomanUrduInput(userText, targetLanguage);
+        boolean hasUrduScript = userText != null && URDU_OR_DEVANAGARI_SCRIPT.matcher(userText).find();
+
+        if (!extraLang && isDirectCreatorIdentityQuery(userText)) {
+            String localized;
+            if (hasUrduScript) {
+                localized = AgriMaxIdentityProperties.OFFICIAL_CREATOR_RESPONSE_UR;
+            } else if (romanUrdu) {
+                localized = AgriMaxIdentityProperties.OFFICIAL_CREATOR_RESPONSE_ROMAN_URDU;
+            } else {
+                localized = AgriMaxIdentityProperties.OFFICIAL_CREATOR_RESPONSE_EN;
+            }
+            return new String[]{
+                    AgriMaxIdentityProperties.OFFICIAL_CREATOR_RESPONSE_UR,
+                    AgriMaxIdentityProperties.OFFICIAL_CREATOR_RESPONSE_EN,
+                    localized
+            };
+        }
+
         try {
             RagContext rag = ragPipelineService != null
                     ? ragPipelineService.retrieveContext(userText, userId, sessionId, 8)
@@ -118,6 +164,8 @@ public class GeminiChatService {
 
             StringBuilder promptBuilder = new StringBuilder(HELP_SYSTEM_PROMPT.formatted(
                     identityProperties.getOwnerName(),
+                    identityProperties.getOwnerName(),
+                    identityProperties.getTeamMembers(),
                     LocalDate.now().toString(),
                     identityProperties.buildIdentityPromptBlock()
             ));
@@ -127,11 +175,14 @@ public class GeminiChatService {
                 promptBuilder.append("\n\n").append(liveMarketSnapshot);
             }
 
-            boolean extraLang = isExtraLanguage(targetLanguage);
             if (extraLang) {
                 promptBuilder.append("\n\nCRITICAL: The user spoke in ").append(describeLanguage(targetLanguage))
                         .append(". Also include a \"localized\" field in your JSON containing your natural reply in ")
                         .append(describeLanguage(targetLanguage)).append(" script: ")
+                        .append("{\"urdu\": \"...\", \"english\": \"...\", \"localized\": \"...\"}");
+            } else if (romanUrdu) {
+                promptBuilder.append("\n\nCRITICAL: The user asked in Roman Urdu (Urdu words written in Latin script). ")
+                        .append("Keep \"urdu\" in natural Urdu script and \"english\" in English, and ALSO include a \"localized\" field written in natural Roman Urdu (Latin script, e.g. 'Shahrayar Ali Sahito ne...') matching the user's style: ")
                         .append("{\"urdu\": \"...\", \"english\": \"...\", \"localized\": \"...\"}");
             }
             if (!rag.formattedPromptBlock().isBlank()) {
@@ -142,7 +193,7 @@ public class GeminiChatService {
             return parseBilingualResponse(
                     content,
                     targetLanguage,
-                    extraLang,
+                    extraLang || romanUrdu,
                     getFallbackUrdu(),
                     getFallbackEnglish()
             );
@@ -356,6 +407,36 @@ public class GeminiChatService {
             log.debug("Could not build live market snapshot: {}", e.getMessage());
             return "";
         }
+    }
+
+    boolean isRomanUrduInput(String userText, String targetLanguage) {
+        if (userText == null || userText.isBlank()) {
+            return false;
+        }
+        if (URDU_OR_DEVANAGARI_SCRIPT.matcher(userText).find()) {
+            return false;
+        }
+        return "ur".equalsIgnoreCase(targetLanguage) || ROMAN_URDU_MARKERS.matcher(userText).find();
+    }
+
+    boolean isDirectCreatorIdentityQuery(String userText) {
+        if (userText == null || userText.isBlank()) {
+            return false;
+        }
+        String trimmed = userText.trim();
+        if (NON_IDENTITY_TOPIC_PATTERN.matcher(trimmed).find()) {
+            return false;
+        }
+        return DIRECT_CREATOR_QUERY_PATTERN.matcher(trimmed).find();
+    }
+
+    public static boolean shouldUseLocalized(String[] response, String targetLanguage) {
+        if (response == null || response.length < 3 || response[2] == null || response[2].isBlank()) {
+            return false;
+        }
+        boolean nonEnUr = !"en".equalsIgnoreCase(targetLanguage) && !"ur".equalsIgnoreCase(targetLanguage);
+        boolean distinctLocalized = !response[2].equals(response[0]) && !response[2].equals(response[1]);
+        return nonEnUr || distinctLocalized;
     }
 
     private boolean isExtraLanguage(String targetLanguage) {

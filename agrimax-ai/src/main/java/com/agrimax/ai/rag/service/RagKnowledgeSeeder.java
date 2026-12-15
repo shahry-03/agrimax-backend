@@ -23,7 +23,7 @@ import java.util.Map;
 @Component
 public class RagKnowledgeSeeder implements ApplicationRunner {
 
-    static final String SEED_VERSION = "v2";
+    static final String SEED_VERSION = "v3";
 
     private final RagPipelineService ragPipelineService;
     private final KnowledgeDocumentRepository docRepo;
@@ -52,6 +52,7 @@ public class RagKnowledgeSeeder implements ApplicationRunner {
 
     private List<SeedDoc> buildSeedDocs() {
         String owner = identityProperties.getOwnerName();
+        String team = identityProperties.getTeamMembers();
         String institution = identityProperties.getInstitution();
         String origin = identityProperties.getProjectOrigin();
         String mission = identityProperties.getMission();
@@ -61,11 +62,13 @@ public class RagKnowledgeSeeder implements ApplicationRunner {
         docs.add(new SeedDoc(
                 "AgriMax Creator, Owner & Origin (Who Created AgriMax)",
                 "PLATFORM_DOC",
-                "AgriMax was created, designed, and owned by " + owner + " (شہریار علی ساہیتو), an engineer from the "
-                + institution + ". "
+                "AgriMax was primarily developed by " + owner + " (شہریار علی ساہتو) as part of his Final Year Project (FYP) at "
+                + institution + ", with the support and collaboration of team members " + team + " (رضوان علی اور قدیر شر). "
+                + owner + " led the development of AgriMax to make agricultural information more accessible, useful, and easier for farmers through AI-powered technology. "
                 + "Project origin: " + origin + ". "
-                + "Who is the owner / creator / developer / founder / malik (مالک / بنانے والا / کس نے بنایا) of AgriMax? "
-                + owner + " built and owns AgriMax. Urdu: ایگری میکس کو " + owner + " (شہریار علی ساہیتو) نے بنایا ہے اور وہ اس کے خالق اور مالک ہیں۔"
+                + "Roman Urdu keywords: Agrimax kis ne banaya, kisne banaya, malik kon hai, team members Shahrayar Ali Sahito, Rizwan Ali, Qadeer Shar, MUET, FYP. "
+                + "Urdu: مجھے بنیادی طور پر شہریار علی ساہتو (Shahrayar Ali Sahito) نے اپنے فائنل ایئر پروجیکٹ (FYP) کے دوران مہران یونیورسٹی آف انجینئرنگ اینڈ ٹیکنالوجی (MUET) میں تیار کیا، اور اس میں ٹیم ممبرز رضوان علی (Rizwan Ali) اور قدیر شر (Qadeer Shar) نے تعاون کیا۔ "
+                + "Never invent additional developers or change the founders' or team members' names."
         ));
         docs.add(new SeedDoc(
                 "How AgriMax Was Built (Technical Architecture & AI Stack)",

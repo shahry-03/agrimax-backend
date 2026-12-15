@@ -43,6 +43,15 @@ public class RagController {
             Integer topK
     ) {}
 
+    public record FeedbackRequest(
+            @NotBlank String question,
+            String previousAnswer,
+            @NotBlank String rating,
+            String correction,
+            String scope,
+            String sessionId
+    ) {}
+
     public record DocumentSummary(
             UUID id,
             String title,
@@ -208,6 +217,35 @@ public class RagController {
         return ResponseEntity.ok(ApiResponse.success(
                 "AI memory cleared",
                 "AI یادداشت صاف کر دی گئی"
+        ));
+    }
+
+    @PostMapping("/feedback")
+    @RateLimit(name = "rag-feedback", capacity = 20, refillTokens = 20,
+               refillPeriod = 1, refillUnit = RateLimit.RefillUnit.MINUTES)
+    public ResponseEntity<ApiResponse<Map<String, Object>>> submitFeedback(
+            @Valid @RequestBody FeedbackRequest request,
+            @AuthenticationPrincipal User user) {
+        UUID userId = user != null ? user.getId() : null;
+        String effectiveSessionId = (request.sessionId() != null && !request.sessionId().isBlank())
+                ? request.sessionId().trim()
+                : (userId != null ? userId.toString() : "anonymous");
+
+        Map<String, Object> result = ragPipelineService.recordFeedbackAndLearn(
+                userId,
+                effectiveSessionId,
+                isAdmin(user),
+                request.question(),
+                request.previousAnswer(),
+                request.rating(),
+                request.correction(),
+                request.scope()
+        );
+
+        return ResponseEntity.ok(ApiResponse.success(
+                result,
+                "Feedback recorded and learned",
+                "فیڈبیک محفوظ ہو گیا اور AI نے اس سے سیکھ لیا"
         ));
     }
 

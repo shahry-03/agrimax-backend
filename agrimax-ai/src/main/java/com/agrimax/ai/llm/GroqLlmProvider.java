@@ -11,7 +11,9 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -54,15 +56,18 @@ public class GroqLlmProvider implements LlmProvider {
     @Override
     public String chat(String systemPrompt, String userMessage, double temperature, int maxTokens) {
         try {
-            Map<String, Object> body = Map.of(
-                    "model", model,
-                    "messages", List.of(
-                            Map.of("role", "system", "content", systemPrompt),
-                            Map.of("role", "user", "content", userMessage)
-                    ),
-                    "temperature", temperature,
-                    "max_tokens", maxTokens
-            );
+            int effectiveMaxTokens = Math.max(maxTokens, 900);
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("model", model);
+            body.put("messages", List.of(
+                    Map.of("role", "system", "content", systemPrompt),
+                    Map.of("role", "user", "content", userMessage)
+            ));
+            body.put("temperature", temperature);
+            body.put("max_tokens", effectiveMaxTokens);
+            if (systemPrompt != null && systemPrompt.toLowerCase(Locale.ROOT).contains("json")) {
+                body.put("response_format", Map.of("type", "json_object"));
+            }
 
             String responseJson = restClient.post()
                     .uri("/chat/completions")

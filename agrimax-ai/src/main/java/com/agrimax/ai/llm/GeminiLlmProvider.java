@@ -53,6 +53,11 @@ public class GeminiLlmProvider implements LlmProvider {
     @Override
     public String chat(String systemPrompt, String userMessage, double temperature, int maxTokens) {
         try {
+            // Gemini 2.5 models count internal thinking tokens inside maxOutputTokens; ensure ample headroom.
+            int effectiveMaxTokens = (model != null && model.contains("2.5"))
+                    ? Math.max(maxTokens, 1536)
+                    : Math.max(maxTokens, 1024);
+
             Map<String, Object> body = Map.of(
                     "system_instruction", Map.of(
                             "parts", List.of(Map.of("text", systemPrompt))
@@ -62,7 +67,7 @@ public class GeminiLlmProvider implements LlmProvider {
                     )),
                     "generationConfig", Map.of(
                             "temperature", temperature,
-                            "maxOutputTokens", maxTokens,
+                            "maxOutputTokens", effectiveMaxTokens,
                             "responseMimeType", "application/json"
                     )
             );

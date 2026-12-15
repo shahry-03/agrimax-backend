@@ -50,8 +50,9 @@ public class IntentDetectionService {
            LOGIN, VERIFY_OTP, LOGOUT, CREATE_SELL_POST, GET_CROP_PRICE, VIEW_PAYMENTS,
            VIEW_WALLET, PLACE_BID, VIEW_MY_BIDS, ACCEPT_BID, COMPLETE_DEAL, CANCEL_DEAL,
            CHECK_ORDER_STATUS, GET_RECOMMENDATION, UPDATE_PROFILE, VIEW_NOTIFICATIONS,
+           TEACH_MEMORY,
 
-           === NAVIGATION INTENTS ===
+           === NAVIGATION & CONVERSATIONAL INTENTS ===
            NAVIGATE, GO_BACK, HELP, UNKNOWN,
 
            === SESSION CONTROL ===
@@ -84,9 +85,10 @@ public class IntentDetectionService {
              • notifications → /notifications
              • orders, deals, saude → /marketplace/deals
            - GO_BACK: {}
-           - HELP: {}
+           - HELP: {} (ONLY for generic "help" / "what can you do" menu requests)
+           - TEACH_MEMORY: {fact: "concise statement to remember about the user, farm, or correction"}
            - STOP_LISTENING: {}
-           - UNKNOWN: {raw_text: "original"}
+           - UNKNOWN: {raw_text: "original"} (Use for questions about AgriMax creator/owner, how/why AgriMax was built, general knowledge, math, comparisons, or open Q&A)
 
         3. language — ISO 639-1 code of the exact language the user spoke: "ur" (Urdu), "en" (English), "sd" (Sindhi), "pa" (Punjabi), or "ps" (Pashto)
         4. confidence — 0.0 to 1.0
@@ -112,6 +114,9 @@ public class IntentDetectionService {
         - "meri notifications" → VIEW_NOTIFICATIONS
         - "mere orders" → CHECK_ORDER_STATUS
         - "logout" / "log out" / "sign out" / "logout karo" / "account se bahar niklo" / "لاگ آؤٹ کرو" / "لاگ آئوٽ ڪريو" → LOGOUT (NEVER LOGIN)
+        - "who created this" / "who is the owner" / "how was agrimax built" / "why was it created" / "agrimax kisne banaya" / "malik kaun hai" / "کس نے بنایا" / "کیوں بنایا" → UNKNOWN {raw_text: "..."} (NEVER HELP)
+        - "remember that my name is Ali" / "yaad rakho mera farm Multan mein hai" / "میرا نام علی یاد رکھو" → TEACH_MEMORY {fact: "..."}
+        - general knowledge / math / non-platform questions → UNKNOWN {raw_text: "..."}
 
         === Session Control ===
         User says "bas", "ruko", "band karo", "kaafi", "shukriya", "bye",
@@ -485,7 +490,7 @@ public class IntentDetectionService {
                 "contents", session.buildContents(transcript),
                 "generationConfig", Map.of(
                         "temperature", 0.05,
-                        "maxOutputTokens", 350,
+                        "maxOutputTokens", 1024,
                         "responseMimeType", "application/json"
                 )
         );
@@ -521,7 +526,7 @@ public class IntentDetectionService {
                     ═══ USER ROLE ═══
                     CURRENT USER: ANONYMOUS (not logged in)
                     Allowed intents: NAVIGATE, HELP, GET_CROP_PRICE, GET_RECOMMENDATION,
-                    LOGIN, VERIFY_OTP, LOGOUT, GO_BACK, STOP_LISTENING, UNKNOWN.
+                    LOGIN, VERIFY_OTP, LOGOUT, GO_BACK, STOP_LISTENING, TEACH_MEMORY, UNKNOWN.
                     For anything that needs authentication (bid, sell, wallet, notifications, etc.),
                     return the correct intent — the handler will prompt the user to log in.
                     """;
@@ -534,7 +539,7 @@ public class IntentDetectionService {
                     CURRENT USER: FARMER (seller)
                     Preferred intents: GET_CROP_PRICE, CREATE_SELL_POST, ACCEPT_BID,
                     VIEW_WALLET, VIEW_PAYMENTS, CHECK_ORDER_STATUS,
-                    GET_RECOMMENDATION, VIEW_NOTIFICATIONS, LOGOUT.
+                    GET_RECOMMENDATION, VIEW_NOTIFICATIONS, TEACH_MEMORY, LOGOUT.
                     Disallowed: PLACE_BID (farmers don't bid — they sell), VIEW_MY_BIDS.
                     If the user says "bid lagao", return PLACE_BID; the handler will
                     reject it with a friendly role error and suggest using sell instead.
@@ -545,7 +550,7 @@ public class IntentDetectionService {
                     CURRENT USER: BUYER (purchaser)
                     Preferred intents: NAVIGATE to /marketplace, PLACE_BID, VIEW_MY_BIDS,
                     VIEW_WALLET, VIEW_PAYMENTS, CHECK_ORDER_STATUS, GET_CROP_PRICE,
-                    COMPLETE_DEAL, CANCEL_DEAL, LOGOUT.
+                    COMPLETE_DEAL, CANCEL_DEAL, TEACH_MEMORY, LOGOUT.
                     Disallowed: CREATE_SELL_POST (farmers only), ACCEPT_BID (seller-only).
                     If the user says "bechna hai", return CREATE_SELL_POST; the handler
                     will reject it with a friendly role error.
@@ -582,7 +587,7 @@ public class IntentDetectionService {
 
     private boolean isCacheable(VoiceIntent intent) {
         return switch (intent.intent()) {
-            case "GET_CROP_PRICE", "GET_RECOMMENDATION", "NAVIGATE", "HELP", "GO_BACK" -> true;
+            case "GET_CROP_PRICE", "GET_RECOMMENDATION", "NAVIGATE", "GO_BACK" -> true;
             default -> false;
         };
     }
@@ -598,6 +603,19 @@ public class IntentDetectionService {
         // LOGOUT — must be checked before STOP_LISTENING ("exit") and LOGIN
         if (isExplicitLogoutCommand(transcript)) {
             return new VoiceIntent("LOGOUT", Map.of(), lang, 0.95);
+        }
+
+        // TEACH_MEMORY — explicit user facts or corrections
+        if (matches(lower, "remember that", "remember my", "don't forget", "yaad rakho", "yaad rakhna",
+                    "یاد رکھو", "یاد رکھنا")) {
+            return new VoiceIntent("TEACH_MEMORY", Map.of("fact", transcript, "raw_text", transcript), lang, 0.90);
+        }
+
+        // Creator / Owner / How / Why questions -> UNKNOWN (open RAG brain, never HELP)
+        if (matches(lower, "who created", "who built", "who made", "who owns", "owner of",
+                    "creator of", "how was it built", "why was it created", "kisne banaya",
+                    "malik kaun", "کس نے بنایا", "کیوں بنایا", "کیسے بنایا", "مالک کون")) {
+            return new VoiceIntent("UNKNOWN", Map.of("raw_text", transcript), lang, 0.85);
         }
 
         // ⚡ STOP_LISTENING — HIGHEST PRIORITY (before everything else)

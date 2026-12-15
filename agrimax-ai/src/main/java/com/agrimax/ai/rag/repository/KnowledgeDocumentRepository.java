@@ -36,6 +36,17 @@ public interface KnowledgeDocumentRepository extends JpaRepository<KnowledgeDocu
 
     long countByScopeAndOwnerUserId(String scope, UUID ownerUserId);
 
+    List<KnowledgeDocument> findByScopeAndTitle(String scope, String title);
+
+    boolean existsByScopeAndOwnerUserIdAndSourceTypeAndContent(
+            String scope, UUID ownerUserId, String sourceType, String content);
+
+    boolean existsByScopeAndSessionIdAndSourceTypeAndContent(
+            String scope, String sessionId, String sourceType, String content);
+
+    @Modifying
+    void deleteByScopeAndTitle(String scope, String title);
+
     @Modifying
     void deleteByScopeAndOwnerUserIdAndSourceType(String scope, UUID ownerUserId, String sourceType);
 

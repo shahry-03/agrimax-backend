@@ -1,8 +1,11 @@
 package com.agrimax.ai.service;
 
+import com.agrimax.ai.config.AgriMaxIdentityProperties;
 import com.agrimax.ai.llm.HybridLlmService;
 import com.agrimax.ai.rag.dto.RagContext;
 import com.agrimax.ai.rag.service.RagPipelineService;
+import com.agrimax.catalog.entity.CropPrice;
+import com.agrimax.catalog.service.CropService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -10,12 +13,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
 /**
  * High-level AI chat service — delegates to HybridLlmService (Gemini + Groq)
- * enriched with persistent Hybrid RAG context and conversation memory.
+ * enriched with authoritative AgriMax identity, live market rates, and
+ * persistent Hybrid RAG + self-learning memory.
  */
 @Slf4j
 @Service
@@ -24,25 +30,34 @@ public class GeminiChatService {
     private final HybridLlmService llm;
     private final ObjectMapper objectMapper;
     private final RagPipelineService ragPipelineService;
+    private final AgriMaxIdentityProperties identityProperties;
+    private final CropService cropService;
 
     private static final String HELP_SYSTEM_PROMPT = """
-            You are AgriMax AI, a helpful agricultural assistant for Pakistani farmers and buyers.
-            Answer questions using the retrieved Project & Farming Knowledge and Recent Conversation History below whenever relevant, remembering earlier turns and user facts.
-            Respond warmly in BOTH Urdu (Roman or Urdu script) and English.
+            You are AgriMax AI, an expert, intelligent assistant created by %s.
+            You can answer ALL types of questions accurately:
+            1. Questions about AgriMax (who created/owns it, how it was built, why it was created, architecture, escrow, wallet, voice commands) — ALWAYS rely strictly on the Official AgriMax Project Identity and Retrieved Knowledge below. Never invent another creator or owner.
+            2. Agricultural questions (crops, soil, fertilizer, pests, weather, livestock, irrigation, storage, yield math).
+            3. Live Pakistani mandi price comparisons and calculations — use the Live Market Snapshot below whenever prices are mentioned.
+            4. General knowledge, science, technology, math, and business questions — answer clearly and helpfully without refusing valid non-harmful questions.
+            5. Personal/farm memory — prioritize [LEARNED_FACT] and [USER_CORRECTION] entries and Recent Conversation History so your answers personalize and improve over time.
 
-            Format your response as JSON:
+            Current Date: %s
+
+            %s
+
+            Respond clearly and accurately in natural Urdu (Urdu script preferred for "urdu") AND clear English ("english"). Keep replies concise (2-5 clear sentences).
+            Format your response strictly as JSON:
             {"urdu": "Urdu response here", "english": "English response here"}
-
-            Keep responses concise (1-3 sentences), accurate, and farmer-appropriate.
             """;
 
     private static final String TIP_SYSTEM_PROMPT = """
             You are an agricultural advisor for Pakistani farmers.
             Generate a single, practical farming tip for today (%s).
-            
+
             Consider the current season (Pakistan climate) and common crops:
             wheat, rice, corn, cotton, sugarcane, mustard, chickpea, potato, onion, tomato.
-            
+
             Format as JSON only:
             {
               "titleUr": "Urdu Roman title (short, 5-8 words)",
@@ -57,14 +72,25 @@ public class GeminiChatService {
     public GeminiChatService(
             HybridLlmService llm,
             ObjectMapper objectMapper,
-            RagPipelineService ragPipelineService) {
+            @Autowired(required = false) RagPipelineService ragPipelineService,
+            @Autowired(required = false) AgriMaxIdentityProperties identityProperties,
+            @Autowired(required = false) CropService cropService) {
         this.llm = llm;
         this.objectMapper = objectMapper;
         this.ragPipelineService = ragPipelineService;
+        this.identityProperties = identityProperties != null ? identityProperties : new AgriMaxIdentityProperties();
+        this.cropService = cropService;
+    }
+
+    public GeminiChatService(
+            HybridLlmService llm,
+            ObjectMapper objectMapper,
+            RagPipelineService ragPipelineService) {
+        this(llm, objectMapper, ragPipelineService, new AgriMaxIdentityProperties(), null);
     }
 
     public GeminiChatService(HybridLlmService llm, ObjectMapper objectMapper) {
-        this(llm, objectMapper, null);
+        this(llm, objectMapper, null, new AgriMaxIdentityProperties(), null);
     }
 
     // ══════════════════════════════════════════════════════════
@@ -84,32 +110,42 @@ public class GeminiChatService {
      * Returns {urdu, english, localized} matching {@code targetLanguage}.
      */
     public String[] getHelpResponse(String userText, String sessionId, UUID userId, String targetLanguage) {
-        log.info("Getting RAG-enriched help response for: \"{}\" (lang={})", userText, targetLanguage);
+        log.info("Getting RAG-enriched response for: \"{}\" (lang={})", userText, targetLanguage);
         try {
             RagContext rag = ragPipelineService != null
-                    ? ragPipelineService.retrieveContext(userText, userId, sessionId, 5)
+                    ? ragPipelineService.retrieveContext(userText, userId, sessionId, 8)
                     : RagContext.empty();
 
-            String prompt = HELP_SYSTEM_PROMPT;
-            boolean extraLang = isExtraLanguage(targetLanguage);
-            if (extraLang) {
-                prompt = prompt + "\n\nCRITICAL: The user spoke in " + describeLanguage(targetLanguage)
-                        + ". Also include a \"localized\" field in your JSON containing your natural reply in "
-                        + describeLanguage(targetLanguage) + " script: "
-                        + "{\"urdu\": \"...\", \"english\": \"...\", \"localized\": \"...\"}";
-            }
-            if (!rag.formattedPromptBlock().isBlank()) {
-                prompt = prompt + "\n\n" + rag.formattedPromptBlock();
+            StringBuilder promptBuilder = new StringBuilder(HELP_SYSTEM_PROMPT.formatted(
+                    identityProperties.getOwnerName(),
+                    LocalDate.now().toString(),
+                    identityProperties.buildIdentityPromptBlock()
+            ));
+
+            String liveMarketSnapshot = buildLiveMarketSnapshot();
+            if (!liveMarketSnapshot.isBlank()) {
+                promptBuilder.append("\n\n").append(liveMarketSnapshot);
             }
 
-            String content = llm.chat(prompt, userText, 0.7, 380);
-            JsonNode node = objectMapper.readTree(content);
-            String urdu = node.has("urdu") ? node.get("urdu").asText() : getFallbackUrdu();
-            String english = node.has("english") ? node.get("english").asText() : getFallbackEnglish();
-            String localized = extraLang && node.has("localized")
-                    ? node.get("localized").asText()
-                    : ("en".equalsIgnoreCase(targetLanguage) ? english : urdu);
-            return new String[]{urdu, english, localized};
+            boolean extraLang = isExtraLanguage(targetLanguage);
+            if (extraLang) {
+                promptBuilder.append("\n\nCRITICAL: The user spoke in ").append(describeLanguage(targetLanguage))
+                        .append(". Also include a \"localized\" field in your JSON containing your natural reply in ")
+                        .append(describeLanguage(targetLanguage)).append(" script: ")
+                        .append("{\"urdu\": \"...\", \"english\": \"...\", \"localized\": \"...\"}");
+            }
+            if (!rag.formattedPromptBlock().isBlank()) {
+                promptBuilder.append("\n\n").append(rag.formattedPromptBlock());
+            }
+
+            String content = llm.chat(promptBuilder.toString(), userText, 0.5, 1200);
+            return parseBilingualResponse(
+                    content,
+                    targetLanguage,
+                    extraLang,
+                    getFallbackUrdu(),
+                    getFallbackEnglish()
+            );
         } catch (Exception e) {
             log.warn("Help response failed ({}), using template", e.getMessage());
             String ur = getFallbackUrdu();
@@ -122,8 +158,8 @@ public class GeminiChatService {
     public Map<String, String> getDailyTip() {
         log.info("Generating daily tip via hybrid LLM");
         try {
-            String content = llm.chat(TIP_SYSTEM_PROMPT, "Generate today's farming tip", 0.8, 300);
-            JsonNode node = objectMapper.readTree(content);
+            String content = llm.chat(TIP_SYSTEM_PROMPT, "Generate today's farming tip", 0.8, 500);
+            JsonNode node = objectMapper.readTree(extractJsonObject(content));
             return Map.of(
                     "titleUr", getTextSafe(node, "titleUr", "آج کی زرعی ٹپ"),
                     "titleEn", getTextSafe(node, "titleEn", "Today's Farming Tip"),
@@ -168,16 +204,21 @@ public class GeminiChatService {
 
         String ragQuery = userQuery + (cropName != null && !cropName.isBlank() ? " " + cropName : "");
         RagContext rag = ragPipelineService != null
-                ? ragPipelineService.retrieveContext(ragQuery, userId, sessionId, 5)
+                ? ragPipelineService.retrieveContext(ragQuery, userId, sessionId, 8)
                 : RagContext.empty();
 
         if (!rag.sourceTitles().isEmpty()) {
             context.put("ragSources", rag.sourceTitles());
         }
 
-        String ragSection = rag.formattedPromptBlock().isBlank()
-                ? ""
-                : "\n\n" + rag.formattedPromptBlock();
+        StringBuilder ragSection = new StringBuilder();
+        String liveMarketSnapshot = buildLiveMarketSnapshot();
+        if (!liveMarketSnapshot.isBlank()) {
+            ragSection.append("\n\n").append(liveMarketSnapshot);
+        }
+        if (!rag.formattedPromptBlock().isBlank()) {
+            ragSection.append("\n\n").append(rag.formattedPromptBlock());
+        }
 
         boolean extraLang = isExtraLanguage(targetLanguage);
         String localizedRule = extraLang
@@ -189,38 +230,45 @@ public class GeminiChatService {
 
         String systemPrompt = """
                 You are an experienced agricultural advisor for Pakistani farmers with 20+ years
-                of experience. You provide PRACTICAL, ACTIONABLE advice in simple language.
+                of experience (part of AgriMax by %s). You provide PRACTICAL, ACTIONABLE advice in simple language.
 
                 === Farmer's Context ===
                 %s%s
 
                 === Response Guidelines ===
                 1. Give SPECIFIC advice, not generic tips
-                2. Mention current prices if available in context
-                3. Consider the current season (%s) and any remembered user/project context
+                2. Mention current prices if available in context or Live Market Snapshot
+                3. Consider the current season (%s) and any remembered user/project context or corrections
                 4. Recommend concrete actions (e.g., "wait 2 weeks", "sell now", "irrigate daily")
                 5. Warn about common risks (weather, pests, price drops)
-                6. Keep response SHORT (2-3 sentences, farmer-friendly)
-                7. If Urdu Roman requested, use Urdu Roman script (not Devanagari)%s
+                6. Keep response concise (2-4 sentences, farmer-friendly)
+                7. If Urdu requested, write natural Urdu script (not Devanagari)%s
 
                 === Response Format (JSON only) ===
                 {%s
-                  "urdu": "Urdu Roman advice (2-3 sentences)",
-                  "english": "English advice (2-3 sentences)",
+                  "urdu": "Urdu advice (2-4 sentences)",
+                  "english": "English advice (2-4 sentences)",
                   "confidence": 0.0-1.0,
                   "actionable": true
                 }
-                """.formatted(contextStr.toString(), ragSection, context.getOrDefault("season", "unknown"), localizedRule, localizedJsonField);
+                """.formatted(
+                identityProperties.getOwnerName(),
+                contextStr.toString(),
+                ragSection.toString(),
+                context.getOrDefault("season", "unknown"),
+                localizedRule,
+                localizedJsonField
+        );
 
         try {
-            String content = llm.chat(systemPrompt, userQuery, 0.7, 450);
-            JsonNode node = objectMapper.readTree(content);
-            String urdu = node.has("urdu") ? node.get("urdu").asText() : getFallbackAdviceUrdu();
-            String english = node.has("english") ? node.get("english").asText() : getFallbackAdviceEnglish();
-            String localized = extraLang && node.has("localized")
-                    ? node.get("localized").asText()
-                    : ("en".equalsIgnoreCase(targetLanguage) ? english : urdu);
-            return new String[]{urdu, english, localized};
+            String content = llm.chat(systemPrompt, userQuery, 0.5, 1200);
+            return parseBilingualResponse(
+                    content,
+                    targetLanguage,
+                    extraLang,
+                    getFallbackAdviceUrdu(),
+                    getFallbackAdviceEnglish()
+            );
         } catch (Exception e) {
             log.warn("Farming advice failed ({}), using template", e.getMessage());
             String ur = getFallbackAdviceUrdu();
@@ -230,9 +278,89 @@ public class GeminiChatService {
         }
     }
 
+    String[] parseBilingualResponse(
+            String rawContent,
+            String targetLanguage,
+            boolean extraLang,
+            String fallbackUrdu,
+            String fallbackEnglish) {
+        if (rawContent == null || rawContent.isBlank()) {
+            String loc = "en".equalsIgnoreCase(targetLanguage) ? fallbackEnglish : fallbackUrdu;
+            return new String[]{fallbackUrdu, fallbackEnglish, loc};
+        }
+
+        String extracted = extractJsonObject(rawContent);
+        try {
+            JsonNode node = objectMapper.readTree(extracted);
+            if (node != null && node.isObject() && (node.has("urdu") || node.has("english"))) {
+                String urdu = getTextSafe(node, "urdu", fallbackUrdu);
+                String english = getTextSafe(node, "english", fallbackEnglish);
+                String localized = extraLang && node.has("localized") && !node.get("localized").asText("").isBlank()
+                        ? node.get("localized").asText()
+                        : ("en".equalsIgnoreCase(targetLanguage) ? english : urdu);
+                return new String[]{urdu, english, localized};
+            }
+        } catch (Exception ignored) {
+            // Fall through to plain-text recovery if LLM wrapped prose outside JSON
+        }
+
+        String cleanedPlain = rawContent.replaceAll("```[a-zA-Z]*\\s*", "").replaceAll("```\\s*", "").trim();
+        if (!cleanedPlain.isBlank() && !cleanedPlain.startsWith("{")) {
+            return new String[]{cleanedPlain, cleanedPlain, cleanedPlain};
+        }
+
+        String loc = "en".equalsIgnoreCase(targetLanguage) ? fallbackEnglish : fallbackUrdu;
+        return new String[]{fallbackUrdu, fallbackEnglish, loc};
+    }
+
+    private String extractJsonObject(String raw) {
+        String cleaned = raw.replaceAll("```json\\s*", "").replaceAll("```\\s*", "").trim();
+        int first = cleaned.indexOf('{');
+        int last = cleaned.lastIndexOf('}');
+        if (first >= 0 && last > first) {
+            return cleaned.substring(first, last + 1);
+        }
+        return cleaned;
+    }
+
+    private String buildLiveMarketSnapshot() {
+        if (cropService == null) {
+            return "";
+        }
+        try {
+            List<CropPrice> prices = cropService.getLatestPricesForAllCrops();
+            if (prices == null || prices.isEmpty()) {
+                return "";
+            }
+            StringBuilder sb = new StringBuilder("=== Live AgriMax Market Snapshot (Real-Time PKR Rates) ===\n");
+            int limit = Math.min(prices.size(), 12);
+            for (int i = 0; i < limit; i++) {
+                CropPrice p = prices.get(i);
+                if (p.getCrop() == null || p.getAvgPrice() == null) continue;
+                sb.append("- ").append(p.getCrop().getNameEn())
+                  .append(": Avg PKR ").append(p.getAvgPrice())
+                  .append("/").append(p.getCrop().getUnit() != null ? p.getCrop().getUnit() : "kg");
+                if (p.getMinPrice() != null && p.getMaxPrice() != null) {
+                    sb.append(" (range ").append(p.getMinPrice()).append("-").append(p.getMaxPrice()).append(")");
+                }
+                if (p.getChangePercent() != null) {
+                    sb.append(" [").append(p.getChangePercent()).append("%]");
+                }
+                if (p.getMarketName() != null) {
+                    sb.append(" · ").append(p.getMarketName());
+                }
+                sb.append("\n");
+            }
+            return sb.toString().trim();
+        } catch (Exception e) {
+            log.debug("Could not build live market snapshot: {}", e.getMessage());
+            return "";
+        }
+    }
+
     private boolean isExtraLanguage(String targetLanguage) {
         if (targetLanguage == null || targetLanguage.isBlank()) return false;
-        String lower = targetLanguage.trim().toLowerCase();
+        String lower = targetLanguage.trim().toLowerCase(Locale.ROOT);
         return !"en".equals(lower) && !"ur".equals(lower);
     }
 

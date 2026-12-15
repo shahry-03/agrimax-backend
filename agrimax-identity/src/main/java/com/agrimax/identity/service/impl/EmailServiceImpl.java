@@ -3,20 +3,61 @@ package com.agrimax.identity.service.impl;
 import com.agrimax.identity.config.IdentityProperties;
 import com.agrimax.identity.service.EmailService;
 import jakarta.mail.internet.MimeMessage;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
+import java.util.Locale;
+
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class EmailServiceImpl implements EmailService {
 
     private final JavaMailSender mailSender;
     private final IdentityProperties properties;
+    private final String mailHost;
+    private final String mailUsername;
+    private final String mailPassword;
+
+    public EmailServiceImpl(JavaMailSender mailSender, IdentityProperties properties) {
+        this(mailSender, properties, "", "", "");
+    }
+
+    @Autowired
+    public EmailServiceImpl(
+            JavaMailSender mailSender,
+            IdentityProperties properties,
+            @Value("${spring.mail.host:}") String mailHost,
+            @Value("${spring.mail.username:}") String mailUsername,
+            @Value("${spring.mail.password:}") String mailPassword) {
+        this.mailSender = mailSender;
+        this.properties = properties;
+        this.mailHost = mailHost != null ? mailHost.trim() : "";
+        this.mailUsername = mailUsername != null ? mailUsername.trim() : "";
+        this.mailPassword = mailPassword != null ? mailPassword.trim() : "";
+    }
+
+    @Override
+    public boolean isSmtpConfigured() {
+        if (mailSender == null || mailHost.isBlank() || mailUsername.isBlank() || mailPassword.isBlank()) {
+            return false;
+        }
+        return !looksLikePlaceholder(mailUsername) && !looksLikePlaceholder(mailPassword);
+    }
+
+    @Override
+    public String buildVerificationUrl(String verificationToken) {
+        return baseUrl() + "/verify-email?token=" + verificationToken;
+    }
+
+    @Override
+    public String buildPasswordResetUrl(String resetToken) {
+        return baseUrl() + "/reset-password?token=" + resetToken;
+    }
 
     // ═══════════════════════════════════════════════════════════
     // PUBLIC API
@@ -25,7 +66,7 @@ public class EmailServiceImpl implements EmailService {
     @Override
     @Async
     public void sendVerificationEmail(String toEmail, String userName, String token) {
-        String link = baseUrl() + "/verify-email?token=" + token;
+        String link = buildVerificationUrl(token);
         String body = renderEmail(
                 "Verify your email",
                 "<p>Hi <strong>" + esc(userName) + "</strong>,</p>" +
@@ -38,7 +79,7 @@ public class EmailServiceImpl implements EmailService {
     @Override
     @Async
     public void sendPasswordResetEmail(String toEmail, String userName, String token) {
-        String link = baseUrl() + "/reset-password?token=" + token;
+        String link = buildPasswordResetUrl(token);
         String body = renderEmail(
                 "Reset your password",
                 "<p>Hi <strong>" + esc(userName) + "</strong>,</p>" +
@@ -104,14 +145,22 @@ public class EmailServiceImpl implements EmailService {
 
     private String baseUrl() {
         String url = properties.getEmail().getFrontendBaseUrl();
-        return url != null ? url : "http://localhost:3000";
+        if (url == null || url.isBlank()) {
+            return "http://localhost:3000";
+        }
+        String trimmed = url.trim();
+        return trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
     }
 
     private void sendHtml(String to, String subject, String html) {
+        if (!isSmtpConfigured()) {
+            log.warn("SMTP is not configured (missing or placeholder credentials); skipping email '{}' to {}", subject, to);
+            return;
+        }
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, "UTF-8");
-            helper.setFrom(properties.getEmail().getFrom(), properties.getEmail().getFromName());
+            helper.setFrom(resolveFromAddress(), properties.getEmail().getFromName());
             helper.setTo(to);
             helper.setSubject(subject);
             helper.setText(html, true);
@@ -121,6 +170,27 @@ public class EmailServiceImpl implements EmailService {
             log.error("Failed to send email to {}: {}", to, e.getMessage());
             // Don't rethrow — email failure shouldn't break the flow
         }
+    }
+
+    private String resolveFromAddress() {
+        String configuredFrom = properties.getEmail().getFrom();
+        boolean missingOrLocal = configuredFrom == null
+                || configuredFrom.isBlank()
+                || configuredFrom.trim().toLowerCase(Locale.ROOT).endsWith(".local");
+        if (missingOrLocal && mailUsername.contains("@")) {
+            return mailUsername;
+        }
+        return configuredFrom != null && !configuredFrom.isBlank() ? configuredFrom : "noreply@agrimax.local";
+    }
+
+    private static boolean looksLikePlaceholder(String value) {
+        String lower = value.toLowerCase(Locale.ROOT);
+        return lower.contains("your-")
+                || lower.contains("change-me")
+                || lower.contains("changeme")
+                || lower.contains("replace-me")
+                || lower.contains("placeholder")
+                || lower.contains("example");
     }
 
     private String renderEmail(String title, String bodyHtml, String buttonText, String buttonLink) {

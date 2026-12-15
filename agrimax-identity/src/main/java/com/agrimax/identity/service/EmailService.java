@@ -8,4 +8,16 @@ public interface EmailService {
     void sendPasswordChangedEmail(String toEmail, String userName);
     void sendAccountLockedEmail(String toEmail, String userName, int maxAttempts, int lockDurationMinutes);
     void sendAccountUnlockedEmail(String toEmail, String userName);
+
+    default boolean isSmtpConfigured() {
+        return true;
+    }
+
+    default String buildVerificationUrl(String verificationToken) {
+        return "/verify-email?token=" + verificationToken;
+    }
+
+    default String buildPasswordResetUrl(String resetToken) {
+        return "/reset-password?token=" + resetToken;
+    }
 }

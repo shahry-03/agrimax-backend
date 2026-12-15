@@ -3,6 +3,7 @@ package com.agrimax.identity.service.impl;
 import com.agrimax.common.event.UserRegisteredEvent;
 import com.agrimax.common.exception.BadRequestException;
 import com.agrimax.common.exception.EmailNotVerifiedException;
+import com.agrimax.identity.config.IdentityProperties;
 import com.agrimax.identity.dto.*;
 import com.agrimax.identity.entity.*;
 import com.agrimax.identity.repository.*;
@@ -19,7 +20,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 @Slf4j
 @Service
@@ -36,6 +39,11 @@ public class BuyerAuthServiceImpl implements BuyerAuthService {
     private final EmailService emailService;
     private final AccountLockoutService accountLockoutService;
     private final ApplicationEventPublisher eventPublisher;
+    private final IdentityProperties identityProperties;
+
+    private boolean isEmailDemoMode() {
+        return identityProperties != null && identityProperties.getEmail().isDemoMode();
+    }
 
     // ═══════════════════════════════════════════════════════════
     //  REGISTER
@@ -66,6 +74,12 @@ public class BuyerAuthServiceImpl implements BuyerAuthService {
 
         VerificationToken vt = verificationTokenService.createEmailVerificationToken(user);
         emailService.sendVerificationEmail(user.getEmail(), user.getName(), vt.getToken());
+
+        if (isEmailDemoMode()) {
+            log.info("Buyer registered: {} (demo email verification token issued)", user.getEmail());
+            return UserResponse.fromWithDemoVerification(
+                    user, vt.getToken(), emailService.buildVerificationUrl(vt.getToken()));
+        }
 
         log.info("Buyer registered: {} (email verification sent)", user.getEmail());
         return UserResponse.from(user);
@@ -155,13 +169,21 @@ public class BuyerAuthServiceImpl implements BuyerAuthService {
 
     @Override
     @Transactional
-    public void resendVerificationEmail(String email) {
+    public Map<String, String> resendVerificationEmail(String email) {
+        AtomicReference<Map<String, String>> demoData = new AtomicReference<>();
         userRepository.findByEmail(email).ifPresent(user -> {
             if (user.isEmailVerified()) return;
             VerificationToken vt = verificationTokenService.createEmailVerificationToken(user);
             emailService.sendVerificationEmail(user.getEmail(), user.getName(), vt.getToken());
+            if (isEmailDemoMode()) {
+                demoData.set(Map.of(
+                        "demoVerificationToken", vt.getToken(),
+                        "demoVerificationUrl", emailService.buildVerificationUrl(vt.getToken())
+                ));
+            }
         });
-        // Silently succeed either way (no info leak)
+        // Silently succeed either way (no info leak when demo mode is off)
+        return demoData.get();
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -170,13 +192,21 @@ public class BuyerAuthServiceImpl implements BuyerAuthService {
 
     @Override
     @Transactional
-    public void forgotPassword(String email) {
+    public Map<String, String> forgotPassword(String email) {
+        AtomicReference<Map<String, String>> demoData = new AtomicReference<>();
         userRepository.findByEmail(email).ifPresent(user -> {
             if (user.getPassword() == null) return;  // OAuth-only user
             VerificationToken token = verificationTokenService.createPasswordResetToken(user);
             emailService.sendPasswordResetEmail(user.getEmail(), user.getName(), token.getToken());
+            if (isEmailDemoMode()) {
+                demoData.set(Map.of(
+                        "demoResetToken", token.getToken(),
+                        "demoResetUrl", emailService.buildPasswordResetUrl(token.getToken())
+                ));
+            }
             log.info("Password reset email sent for: {}", email);
         });
+        return demoData.get();
     }
 
     @Override

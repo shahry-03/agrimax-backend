@@ -2,6 +2,8 @@ package com.agrimax.identity.service;
 
 import com.agrimax.identity.dto.*;
 
+import java.util.Map;
+
 public interface BuyerAuthService {
 
     UserResponse register(BuyerRegisterRequest request);
@@ -10,9 +12,9 @@ public interface BuyerAuthService {
 
     void verifyEmail(String token);
 
-    void resendVerificationEmail(String email);
+    Map<String, String> resendVerificationEmail(String email);
 
-    void forgotPassword(String email);
+    Map<String, String> forgotPassword(String email);
 
     void resetPassword(ResetPasswordRequest request);
 }

@@ -15,6 +15,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import com.agrimax.identity.service.TwoFactorAuthService;
 
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/v1/auth/buyer")
 @RequiredArgsConstructor
@@ -31,10 +33,15 @@ public class BuyerAuthController {
     public ResponseEntity<ApiResponse<UserResponse>> register(
             @Valid @RequestBody BuyerRegisterRequest request) {
         UserResponse user = buyerAuthService.register(request);
+        boolean hasDemoToken = user.demoVerificationToken() != null;
+        String msgEn = hasDemoToken
+                ? "Registration successful (Demo Mode). Click Verify Email Now to activate your account."
+                : "Registration successful. Please verify your email.";
+        String msgUr = hasDemoToken
+                ? "رجسٹریشن کامیاب (ڈیمو موڈ)۔ اکاؤنٹ فعال کرنے کے لیے ابھی ای میل تصدیق کریں پر کلک کریں۔"
+                : "رجسٹریشن کامیاب۔ براہ کرم ای میل تصدیق کریں۔";
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(user,
-                        "Registration successful. Please verify your email.",
-                        "رجسٹریشن کامیاب۔ براہ کرم ای میل تصدیق کریں۔"));
+                .body(ApiResponse.success(user, msgEn, msgUr));
     }
 
     @PostMapping("/login")
@@ -77,23 +84,33 @@ public class BuyerAuthController {
     @PostMapping("/resend-verification")
     @RateLimit(name = "buyer-resend-verif", capacity = 3, refillTokens = 3,
                refillPeriod = 1, refillUnit = RateLimit.RefillUnit.HOURS)
-    public ResponseEntity<ApiResponse<Void>> resendVerification(
+    public ResponseEntity<ApiResponse<Map<String, String>>> resendVerification(
             @Valid @RequestBody ResendVerificationRequest request) {
-        buyerAuthService.resendVerificationEmail(request.email());
-        return ResponseEntity.ok(ApiResponse.success(
-                "If the email is registered and unverified, a verification link has been sent",
-                "اگر ای میل رجسٹرڈ ہے تو تصدیقی لنک بھیج دیا گیا ہے"));
+        Map<String, String> demoData = buyerAuthService.resendVerificationEmail(request.email());
+        boolean hasDemoToken = demoData != null && demoData.containsKey("demoVerificationToken");
+        String msgEn = hasDemoToken
+                ? "Demo Mode: click Verify Email Now to verify your account."
+                : "If the email is registered and unverified, a verification link has been sent";
+        String msgUr = hasDemoToken
+                ? "ڈیمو موڈ: اپنا اکاؤنٹ تصدیق کرنے کے لیے ابھی ای میل تصدیق کریں پر کلک کریں۔"
+                : "اگر ای میل رجسٹرڈ ہے تو تصدیقی لنک بھیج دیا گیا ہے";
+        return ResponseEntity.ok(ApiResponse.success(demoData, msgEn, msgUr));
     }
 
     @PostMapping("/forgot-password")
     @RateLimit(name = "buyer-forgot-pwd", capacity = 5, refillTokens = 5,
                refillPeriod = 1, refillUnit = RateLimit.RefillUnit.HOURS)
-    public ResponseEntity<ApiResponse<Void>> forgotPassword(
+    public ResponseEntity<ApiResponse<Map<String, String>>> forgotPassword(
             @Valid @RequestBody ForgotPasswordRequest request) {
-        buyerAuthService.forgotPassword(request.email());
-        return ResponseEntity.ok(ApiResponse.success(
-                "If the email is registered, a password reset link has been sent",
-                "اگر ای میل رجسٹرڈ ہے تو پاس ورڈ ری سیٹ لنک بھیج دیا گیا ہے"));
+        Map<String, String> demoData = buyerAuthService.forgotPassword(request.email());
+        boolean hasDemoToken = demoData != null && demoData.containsKey("demoResetToken");
+        String msgEn = hasDemoToken
+                ? "Demo Mode: password reset token generated."
+                : "If the email is registered, a password reset link has been sent";
+        String msgUr = hasDemoToken
+                ? "ڈیمو موڈ: پاس ورڈ ری سیٹ ٹوکن تیار ہو گیا ہے۔"
+                : "اگر ای میل رجسٹرڈ ہے تو پاس ورڈ ری سیٹ لنک بھیج دیا گیا ہے";
+        return ResponseEntity.ok(ApiResponse.success(demoData, msgEn, msgUr));
     }
 
     @PostMapping("/reset-password")

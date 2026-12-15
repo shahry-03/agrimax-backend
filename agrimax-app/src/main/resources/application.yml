@@ -180,6 +180,7 @@ agrimax:
       from: ${MAIL_FROM:noreply@agrimax.local}
       from-name: AgriMax
       frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:3000}
+      demo-mode: ${EMAIL_DEMO_MODE:${OTP_DEMO_MODE:false}}
 
     two-factor:
       issuer: AgriMax

@@ -51,6 +51,7 @@ public class IdentityProperties {
         private String from = "noreply@agrimax.local";
         private String fromName = "AgriMax";
         private String frontendBaseUrl = "http://localhost:3000";
+        private boolean demoMode = false;
     }
 
     @Getter @Setter

@@ -75,9 +75,14 @@ public class GetCropPriceHandler implements CommandHandler {
                     data.put("minPrice", price.getMinPrice());
                     data.put("maxPrice", price.getMaxPrice());
                     data.put("avgPrice", price.getAvgPrice());
+                    data.put("changePercent", price.getChangePercent());
+                    data.put("source", price.getSource());
                     data.put("unit", crop.getUnit());
                     data.put("market", price.getMarketName());
                     data.put("date", price.getPriceDate().toString());
+                    if (price.getFetchedAt() != null) {
+                        data.put("fetchedAt", price.getFetchedAt().toString());
+                    }
 
                     return CommandResult.okWithAction(
                             enMsg, urMsg,

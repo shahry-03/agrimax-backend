@@ -28,11 +28,16 @@ public class CropPrice {
     @Column(name = "max_price") private BigDecimal maxPrice;
     @Column(name = "avg_price") private BigDecimal avgPrice;
 
+    @Column(name = "change_percent") private BigDecimal changePercent;
+
     @Column(length = 50) @Builder.Default
     private String source = "MANUAL";
 
     @Column(name = "price_date", nullable = false)
     private LocalDate priceDate;
+
+    @Column(name = "fetched_at")
+    private Instant fetchedAt;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

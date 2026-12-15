@@ -577,10 +577,11 @@ public class VoiceWebSocketHandler extends AbstractWebSocketHandler {
 
     private String ext(String mime) {
         if (mime == null) return "webm";
-        if (mime.contains("wav")) return "wav";
-        if (mime.contains("mp3") || mime.contains("mpeg")) return "mp3";
-        if (mime.contains("ogg")) return "ogg";
-        if (mime.contains("m4a") || mime.contains("mp4")) return "m4a";
+        String m = mime.toLowerCase(java.util.Locale.ROOT);
+        if (m.contains("wav")) return "wav";
+        if (m.contains("mp3") || m.contains("mpeg")) return "mp3";
+        if (m.contains("ogg")) return "ogg";
+        if (m.contains("m4a") || m.contains("mp4") || m.contains("aac") || m.contains("3gp")) return "m4a";
         return "webm";
     }
 }

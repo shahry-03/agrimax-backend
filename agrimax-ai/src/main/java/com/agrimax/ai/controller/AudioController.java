@@ -61,6 +61,9 @@ public class AudioController {
                                 "Audio file is empty", "آڈیو فائل خالی ہے"));
             }
 
+            log.info("🎙️ Received voice audio: {} bytes | filename={} | contentType={}",
+                    audio.getSize(), audio.getOriginalFilename(), audio.getContentType());
+
             String cleanHint = (languageHint == null || languageHint.isBlank()
                     || "auto".equalsIgnoreCase(languageHint)) ? null : languageHint.trim();
 

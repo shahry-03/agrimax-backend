@@ -66,11 +66,13 @@ public class OpenAIWhisperProvider implements WhisperProvider {
         }
 
         try {
+            String resolvedFilename = AudioFormatResolver.resolveFilename(input);
+
             MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
             body.add("file", new ByteArrayResource(input.audioBytes()) {
                 @Override
                 public String getFilename() {
-                    return input.filename() != null ? input.filename() : "audio.webm";
+                    return resolvedFilename;
                 }
             });
             body.add("model", model);

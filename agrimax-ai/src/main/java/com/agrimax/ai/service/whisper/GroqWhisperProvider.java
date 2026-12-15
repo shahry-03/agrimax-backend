@@ -78,12 +78,14 @@ public class GroqWhisperProvider implements WhisperProvider {
         try {
             long start = System.currentTimeMillis();
 
+            String resolvedFilename = AudioFormatResolver.resolveFilename(input);
+
             // Build multipart form
             MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
             body.add("file", new ByteArrayResource(input.audioBytes()) {
                 @Override
                 public String getFilename() {
-                    return input.filename() != null ? input.filename() : "audio.webm";
+                    return resolvedFilename;
                 }
             });
             body.add("model", model);
@@ -107,8 +109,8 @@ public class GroqWhisperProvider implements WhisperProvider {
             Double duration = root.has("duration") ? root.path("duration").asDouble() : null;
 
             long elapsed = System.currentTimeMillis() - start;
-            log.info("[Groq Whisper] Transcribed {} bytes in {}ms | lang={} | text=\"{}\"",
-                    input.audioBytes().length, elapsed, language, truncate(text));
+            log.info("[Groq Whisper] Transcribed {} bytes ({}) in {}ms | lang={} | text=\"{}\"",
+                    input.audioBytes().length, resolvedFilename, elapsed, language, truncate(text));
 
             return new TranscriptionResult(text, normalizeLanguage(language), duration, NAME);
 

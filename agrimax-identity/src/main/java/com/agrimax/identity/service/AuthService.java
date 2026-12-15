@@ -34,7 +34,7 @@ public class AuthService {
     private final RefreshTokenService refreshTokenService;
 
     @Transactional
-    public void sendOtp(SendOtpRequest request) {
+    public String sendOtp(SendOtpRequest request) {
         String phone = request.phoneNumber();
 
         // 🔒 Rate limit: max 3 OTPs per phone per 10 min
@@ -59,7 +59,7 @@ public class AuthService {
                     );
                 });
 
-        otpService.generateAndSendOtp(user);
+        return otpService.generateAndSendOtp(user).getOtpCode();
     }
 
     @Transactional

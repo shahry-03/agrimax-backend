@@ -8,8 +8,11 @@ import com.agrimax.identity.dto.VerifyOtpRequest;
 import com.agrimax.identity.service.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -18,13 +21,24 @@ public class AuthController {
 
     private final AuthService authService;
 
+    @Value("${agrimax.identity.otp.demo-mode:false}")
+    private boolean otpDemoMode;
+
     @PostMapping({"/send-otp", "/farmer/send-otp"})
     @RateLimit(name = "farmer-send-otp", capacity = 5, refillTokens = 5,
                refillPeriod = 15, refillUnit = RateLimit.RefillUnit.MINUTES)
-    public ResponseEntity<ApiResponse<Void>> sendOtp(@Valid @RequestBody SendOtpRequest request) {
-        authService.sendOtp(request);
+    public ResponseEntity<ApiResponse<Map<String, Object>>> sendOtp(@Valid @RequestBody SendOtpRequest request) {
+        String otpCode = authService.sendOtp(request);
+        if (otpDemoMode) {
+            return ResponseEntity.ok(
+                    ApiResponse.success(
+                            Map.of("demoMode", true, "demoOtp", otpCode),
+                            "Demo OTP generated",
+                            "ڈیمو OTP کوڈ تیار ہے")
+            );
+        }
         return ResponseEntity.ok(
-                ApiResponse.success("OTP has been sent to your phone", "OTP آپ کے فون پر بھیج دیا گیا ہے")
+                ApiResponse.success(null, "OTP has been sent to your phone", "OTP آپ کے فون پر بھیج دیا گیا ہے")
         );
     }
 

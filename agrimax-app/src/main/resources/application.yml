@@ -185,6 +185,9 @@ agrimax:
       issuer: AgriMax
       backup-code-count: 10
 
+    otp:
+      demo-mode: ${OTP_DEMO_MODE:false}
+
   # ── Rate Limit ──
   rate-limit:
     enabled: ${RATE_LIMIT_ENABLED:true}

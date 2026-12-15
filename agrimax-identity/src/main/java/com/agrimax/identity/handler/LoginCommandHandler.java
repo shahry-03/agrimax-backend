@@ -8,6 +8,7 @@ import com.agrimax.common.voice.UIAction;
 import com.agrimax.identity.dto.SendOtpRequest;
 import com.agrimax.identity.service.AuthService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -19,6 +20,9 @@ public class LoginCommandHandler implements CommandHandler {
 
     private final AuthService authService;
     private final ConversationSessionManager sessionManager;
+
+    @Value("${agrimax.identity.otp.demo-mode:false}")
+    private boolean otpDemoMode;
 
     @Override
     public String supportedIntent() {
@@ -40,11 +44,19 @@ public class LoginCommandHandler implements CommandHandler {
         }
 
         try {
-            authService.sendOtp(new SendOtpRequest(phone));
+            String otpCode = authService.sendOtp(new SendOtpRequest(phone));
 
             ConversationSession session = sessionManager.getOrCreate(sessionId);
             session.getContext().put("phoneNumber", phone);
             session.getContext().put("awaitingOtp", true);
+
+            if (otpDemoMode) {
+                return CommandResult.okWithAction(
+                        "Demo OTP for " + phone + " is " + otpCode + ". Please tell me the OTP.",
+                        "فون نمبر " + phone + " کا ڈیمو OTP کوڈ " + otpCode + " ہے۔ براہ کرم کوڈ بتائیں۔",
+                        UIAction.navigate("/login", Map.of("step", "otp", "phone", phone, "demoOtp", otpCode))
+                );
+            }
 
             return CommandResult.okWithAction(
                     "OTP has been sent to " + phone + ". Please tell me the OTP.",
